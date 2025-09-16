@@ -1,38 +1,11 @@
-use crate::equipment::wardrobe::Wardrobe;
-#[cfg(debug_assertions)]
-use crate::panels::cheats::CheatsWindow;
-use crate::panels::forge::forge::ForgePanel;
-use crate::panels::header;
-use crate::panels::settings::SettingsWindow;
-use crate::storage::storage_manager::{LoadingState, StorageManager};
 use crate::prelude::*;
-use crate::{
-    dungeon::dungeon_data::DungeonData,
-    panels::{
-        dungeon::dungeon::DungeonPanel, gear::GearPanel, loot::LootPanel,
-        rewards::RewardsWindow,
-    },
-    stash::stash::Stash,
-    timekeeper::Timekeeper,
-};
+use crate::game::Game;
+use crate::storage::storage_manager::{LoadingState, StorageManager};
 
 #[derive(Debug, SmartDefault)]
 pub struct LootforgeApp {
-    pub left_panel: LeftPanel,
-
-    pub storage_manager: StorageManager,
-    pub timekeeper: Timekeeper,
-    pub stash: Stash,
-    pub dungeon: DungeonData,
-    pub forge: ForgePanel,
-    pub wardrobe: Wardrobe,
-    pub dungeon_panel: DungeonPanel,
-    pub gear_panel: GearPanel,
-    pub loot_panel: LootPanel,
-    pub rewards: RewardsWindow,
-    pub settings: SettingsWindow,
-    #[cfg(debug_assertions)]
-    pub cheats: CheatsWindow,
+    storage_manager: StorageManager,
+    game: Game,
 }
 
 impl LootforgeApp {
@@ -68,8 +41,8 @@ impl LootforgeApp {
 
 impl eframe::App for LootforgeApp {
     /// Called each time the UI needs repainting, which may be many times per second.
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        let just_finished_loading = match StorageManager::loading(self) {
+    fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+        let just_finished_loading = match self.storage_manager.loading(&mut self.game) {
             LoadingState::None => false,
             LoadingState::Done(_) => true,
             LoadingState::Loading(_) => {
@@ -79,112 +52,20 @@ impl eframe::App for LootforgeApp {
             },
         };
 
-        let mut frame_info = self.timekeeper.update(ctx);
-        if let Some(target_frames) = frame_info.catch_up {
-            // TODO visualize catch up
-            let start = web_time::Instant::now();
-            let mut frames = 0;
-            let mut dungeon_tick = None;
-            while start.elapsed().as_millis() < 100 && target_frames - frames > 100 {
-                for _ in 0..100 {
-                    dungeon_tick = self.dungeon.tick(self.wardrobe.equipped())
-                }
-                frames += 100;
-            }
-            if target_frames - frames < 100 {
-                for _ in 0..target_frames - frames {
-                    dungeon_tick = self.dungeon.tick(self.wardrobe.equipped())
-                }
-                frames = target_frames;
-            }
-            frame_info.dungeon_tick = dungeon_tick;
-            self.timekeeper.report_frames(frames);
-        } else if frame_info.tick {
-            let dungeon_tick = self.dungeon.tick(self.wardrobe.equipped());
-            frame_info.dungeon_tick = dungeon_tick;
-            self.timekeeper.report_frames(1);
-        }
-        self.dungeon_panel.tick(&self.dungeon, &frame_info, just_finished_loading);
-
-
-        let save = TopBottomPanel::top("Header Bar")
-            .min_height(32.)
-            .resizable(false)
-            .show(ctx, |ui| {
-                header::show(ui, &mut self.settings)
-            }).inner;
-
-        if !self.settings.compact_mode && self.left_panel == LeftPanel::Dungeon {
-            self.left_panel = Default::default();
-        }
-
-        let mut left_panel = SidePanel::left("forge & gear").resizable(false);
-        if self.left_panel != LeftPanel::Dungeon {
-            left_panel = left_panel.exact_width(450.);
-        }
-        left_panel.show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.left_panel, LeftPanel::Forge, RichText::new("Forge").heading());
-                ui.selectable_value(&mut self.left_panel, LeftPanel::Wardrobe, RichText::new("Wardrobe").heading());
-                if self.settings.compact_mode {
-                    ui.selectable_value(&mut self.left_panel, LeftPanel::Dungeon, RichText::new("Dungeon").heading());
-                }
-            });
-            ui.separator();
-            match self.left_panel {
-                LeftPanel::Forge    => self.forge.show(ui, &mut self.stash),
-                LeftPanel::Wardrobe => self.gear_panel.show(ui, &mut self.wardrobe, &self.stash),
-                LeftPanel::Dungeon  => self.dungeon_panel.show(ui, &mut self.dungeon, &self.wardrobe, &mut self.rewards, &frame_info),
-            }
-        });
-
-        if !self.settings.compact_mode {
-            SidePanel::right("dungeon")
-                .resizable(false)
-                .show(ctx, |ui| {
-                    self.dungeon_panel.show(ui, &mut self.dungeon, &self.wardrobe, &mut self.rewards, &frame_info);
-            });
-        }
-
-        CentralPanel::default().show(ctx, |ui| {
-            let filter_override = if self.left_panel == LeftPanel::Forge { self.forge.filter() } else { None };
-            self.loot_panel.show(ui, &mut self.stash, filter_override);
-        });
-
-        self.rewards.show(ctx, &mut self.dungeon, &mut self.stash);
-        let (delete_save, cheats_opened) = self.settings.show(ctx);
-
-        #[cfg(debug_assertions)]
-        if cheats_opened {
-            self.cheats.open = true;
-        }
-        
-        #[cfg(debug_assertions)]
-        self.cheats.show(ctx, &mut self.stash, &mut self.dungeon, &mut self.timekeeper);
+        let (save, delete_save) = self.game.update(ctx, just_finished_loading);
 
         if delete_save {
-            *self = Self::default();
-            self.stash.give_starting_items();
-        }
-
-        if save {
-            StorageManager::def_save(self);
+            self.game = Default::default();
+            self.game.start_fresh();
+        } else if save {
+            self.storage_manager.def_save(&mut self.game.model);
         } else {
-            StorageManager::maybe_save(self);
+            self.storage_manager.maybe_save(&mut self.game.model);
         }
     }
     
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         info!("exiting - saving now");
-        StorageManager::def_save(self);
+        self.storage_manager.def_save(&mut self.game.model);
     }
-}
-
-#[apply(UnitEnum)]
-#[derive(Default)]
-pub enum LeftPanel {
-    #[default]
-    Forge,
-    Wardrobe,
-    Dungeon,
 }

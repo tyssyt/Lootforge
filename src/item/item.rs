@@ -2,9 +2,10 @@ use super::{item_type::ItemType, tags::ItemTags};
 
 use crate::item::tags::Rating;
 use crate::mods::attune::Attunement;
-use crate::panels::forge::forge;
+use crate::panels::forge::tabs::Tab;
 use crate::prelude::*;
 
+use crate::tutorials::visibility::Visibility;
 use crate::{
     combat::skill::{targeting::Targeting},
     mods::*,
@@ -84,6 +85,10 @@ impl Item {
         self.mod_count(mod_id) > 0
     }
 
+    pub fn find_mod(&self, mod_id: u16) -> impl Iterator<Item=&RolledMod> {
+        self.mods.iter().filter(move |m| m.mod_id == mod_id)
+    }
+
     pub fn has_all_mods<'a>(&self, mut mods: impl Iterator<Item = (u16, u8)>) -> bool {
         mods.all(|(wanted, count)| self.mod_count(wanted) >= count)
     }
@@ -96,19 +101,19 @@ impl Item {
         }
     }
 
-    pub fn show(&self, ui: &mut Ui) -> Response {
-        self.show_tinted_sized(ui, Color32::WHITE, ItemType::SIZE)
+    pub fn show(&self, ui: &mut Ui, visibility: &Visibility) -> Response {
+        self.show_tinted_sized(ui, Color32::WHITE, ItemType::SIZE, visibility)
     }
 
-    pub fn show_sized(&self, ui: &mut Ui, size: Vec2)  -> Response {
-        self.show_tinted_sized(ui, Color32::WHITE, size)
+    pub fn show_sized(&self, ui: &mut Ui, size: Vec2, visibility: &Visibility)  -> Response {
+        self.show_tinted_sized(ui, Color32::WHITE, size, visibility)
     }
 
-    pub fn show_tinted(&self, ui: &mut Ui, tint: Color32) -> Response {
-        self.show_tinted_sized(ui, tint, ItemType::SIZE)
+    pub fn show_tinted(&self, ui: &mut Ui, tint: Color32, visibility: &Visibility) -> Response {
+        self.show_tinted_sized(ui, tint, ItemType::SIZE, visibility)
     }
 
-    pub fn show_tinted_sized(&self, ui: &mut Ui, tint: Color32, size: Vec2) -> Response {
+    pub fn show_tinted_sized(&self, ui: &mut Ui, tint: Color32, size: Vec2, visibility: &Visibility) -> Response {
         let response = ui.add(self.item_type.image().tint(tint).fit_to_exact_size(size));
 
         text_in_rect(ui, RichText::new(self.rank().to_string()).color(Color32::WHITE), response.rect, Align2::RIGHT_BOTTOM);
@@ -121,89 +126,74 @@ impl Item {
             let rect = Align2::RIGHT_TOP.align_size_within_rect(Rating::SIZE, response.rect);
             ui.put(rect, image);
         }
-        if !self.attunements.is_empty() {            
+        if visibility.attune && !self.attunements.is_empty() {            
             let rect = Align2::LEFT_BOTTOM.align_size_within_rect(Rating::SIZE, response.rect);
-            ui.put(rect, forge::Tab::Attune.image().fit_to_exact_size(Rating::SIZE));
+            ui.put(rect, Tab::Attune.image().fit_to_exact_size(Rating::SIZE));
         }
 
         ui.advance_cursor_after_rect(response.rect);
         response
     }
 
-    pub fn tooltip(&self, ui: &mut Ui) {
+    pub fn tooltip(&self, ui: &mut Ui, visibility: &Visibility) {
         // TODO consider switching the tooltip to using a LayoutJob
         // https://github.com/emilk/egui/blob/master/crates/egui_demo_lib/src/demo/misc_demo_window.rs#L568
 
         ui.style_mut().interaction.selectable_labels = true;
-
+        
         // maybe show a name
 
-        let mut any_info = false;
-        if self.tags.equipped.get() {
-            ui.horizontal(|ui| {
-                ui.label(tag_in_dungeon());
-                ui.label("equipped in active wardrobe")
-            });
-            any_info = true;
-        } else if self.tags.any_wardrobe() {           
-            ui.horizontal(|ui| { 
-                ui.label(tag_in_wardrobe());
-                let wardrobes = self.tags.wardrobes();
-                if wardrobes.len() == 1 {
-                    ui.label(format!("equipped in wardrobe {}", wardrobes[0] + 1))
-                } else {
-                    ui.label(format!("equipped in wardrobes {}", wardrobes.iter().map(|w| (w+1).to_string()).join(", ")))
-                }
+        self.item_type.tooltip(self.targeting.as_ref(), ui);
 
-            });
-            any_info = true;
-        }
-        if let Some(image) = self.tags.rating().image() {            
-            ui.horizontal(|ui| {
-                ui.add(image);
-                let text: &'static str = self.tags.rating().into();
-                ui.label(format!("marked as {}", text));
-            });
-            any_info = true;
-        }
-        if !self.attunements.is_empty() {                      
-            ui.horizontal(|ui| {
-                ui.add(forge::Tab::Attune.image().fit_to_exact_size(Rating::SIZE));
-                let names = self.attunements.iter()
-                    .map(|a| attune::name(a))
-                    .join(", ");
-                ui.label(format!("can be used as material to attune items to {}", names));
+        {
+            let mut any_info = false;
+            if self.tags.equipped.get() {
+                ui.horizontal(|ui| {
+                    ui.label(tag_in_dungeon());
+                    ui.label("equipped in active wardrobe")
+                });
+                any_info = true;
+            } else if self.tags.any_wardrobe() {           
+                ui.horizontal(|ui| { 
+                    ui.label(tag_in_wardrobe());
+                    let wardrobes = self.tags.wardrobes();
+                    if wardrobes.len() == 1 {
+                        ui.label(format!("equipped in wardrobe {}", wardrobes[0] + 1))
+                    } else {
+                        ui.label(format!("equipped in wardrobes {}", wardrobes.iter().map(|w| (w+1).to_string()).join(", ")))
+                    }
 
-            });
-            any_info = true;
-        }
+                });
+                any_info = true;
+            }
+            if let Some(image) = self.tags.rating().image() {            
+                ui.horizontal(|ui| {
+                    ui.add(image);
+                    let text: &'static str = self.tags.rating().into();
+                    ui.label(format!("marked as {}", text));
+                });
+                any_info = true;
+            }
+            if visibility.attune && !self.attunements.is_empty() {
+                ui.horizontal(|ui| {
+                    ui.add(Tab::Attune.image().fit_to_exact_size(Rating::SIZE));
+                    let names = self.attunements.iter()
+                        .map(|a| attune::name(a))
+                        .join(", ");
+                    ui.label(format!("can be used as material to attune items to {}", names));
 
-        if any_info {
-            ui.separator();
-        }
-
-        if let Some(targeting) = self.targeting {
-            use Targeting::*;
-            match targeting {
-                // Attack
-                LowestHealth => ui.label("Target combatant with lowest current health"),
-                LowestResistance(element) => ui.label(format!("Target combatant with lowest resistance to {:?}", element)),
-                HighestMaxHealth => ui.label("Target combatant with highest maximum health"),
-                HighestDamage => ui.label("Target combatant with highest damage"),
-                RoundRobin(_) => ui.label("Target a different combatant every attack"),
-                First => panic!(),
-
-                // Defend
-                Instant => ui.label("Triggers Instantly"),
-                OnAttack => ui.label("Triggers when Attacked"),
-            };
-            ui.separator();
+                });
+                any_info = true;
+            }
+            if any_info {
+                ui.separator();
+            }
         }
 
         for (i, modifier) in self.mods.iter().enumerate() {
             ui.horizontal(|ui| {
                 if self.rerolled_mod_idx == i as u8 {
-                    ui.add(forge::Tab::RerollTarget.image().fit_to_exact_size(vec2(16., 16.)));
+                    ui.add(Tab::RerollTarget.image().fit_to_exact_size(vec2(16., 16.)));
                 }
                 modifier.show_tooltip(ui);
             });

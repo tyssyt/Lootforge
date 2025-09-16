@@ -9,8 +9,8 @@ pub static HEALTH: ModType = ModType {
     prefix_name: "stout",
     roll_range: 250..=500,
     attune: None,
-    show_tooltip: |this, ui, roll| {
-        tooltip!("Increase max health by %roll %range");
+    tooltip: |this, roll| {
+        tooltip!("Increase max health by %roll %range")
     },
     register: |hooks, _item, _equip, roll| {
         hooks.on_char(move |char| char.max_health += roll as f32);
@@ -21,8 +21,8 @@ pub static MAT_RES: ModType = ModType {
     prefix_name: "heavy",
     roll_range: 15..=30,
     attune: Some(&attune::RES),
-    show_tooltip: |this, ui, roll| {
-        tooltip!("Increase Material (%bleed & %fracture) resistance by %roll %range");
+    tooltip: |this, roll| {
+        tooltip!("Increase material (%bleed & %fracture) resistance by %roll %range")
     },
     register: |hooks, _item, _equip, roll| {
         hooks.on_char(move |char| {
@@ -36,8 +36,8 @@ pub static SPIRIT_RES: ModType = ModType {
     prefix_name: "engraved",
     roll_range: 15..=30,
     attune: Some(&attune::RES),
-    show_tooltip: |this, ui, roll| {
-        tooltip!("Increase Spiritual (%madness & %void) resistance by %roll %range");
+    tooltip: |this, roll| {
+        tooltip!("Increase spiritual (%madness & %void) resistance by %roll %range")
     },
     register: |hooks, _item, _equip, roll| {
         hooks.on_char(move |char| {
@@ -51,8 +51,8 @@ pub static CDR: ModType = ModType {
     prefix_name: "quick",
     roll_range: 0..=0,
     attune: None,
-    show_tooltip: |_this, ui, _roll| {
-        tooltip!("Skills cooldown is reduce by 10%");
+    tooltip: |_this, _roll| {
+        tooltip!("Skills cooldown is reduce by 10%")
     },
     register: |hooks, _item, _equip, _roll| {
         hooks.on_char(move |char| char.cdr += 10);
@@ -63,8 +63,8 @@ pub static HEAL_POWER: ModType = ModType {
     prefix_name: "vitalising",
     roll_range: 20..=30,
     attune: None,
-    show_tooltip: |this, ui, roll| {
-        tooltip!("Increase heal power by %roll% %range");
+    tooltip: |this, roll| {
+        tooltip!("Increase heal power by %roll% %range")
     },
     register: |hooks, _item, _equip, roll| {
         hooks.on_char(move |char| char.heal_power += percent(roll));
@@ -75,8 +75,8 @@ pub static SHIELD_POWER: ModType = ModType {
     prefix_name: "aegised",
     roll_range: 20..=50,
     attune: None,
-    show_tooltip: |this, ui, roll| {
-        tooltip!("Increase shield power by %roll% %range");
+    tooltip: |this, roll| {
+        tooltip!("Increase shield power by %roll% %range")
     },
     register: |hooks, _item, _equip, roll| {
         hooks.on_char(move |char| char.shield_power += percent(roll));
@@ -87,8 +87,8 @@ pub static SHIELD_START: ModType = ModType {
     prefix_name: "bulwark",
     roll_range: 30..=50,
     attune: None,
-    show_tooltip: |this, ui, roll| {
-        tooltip!("Start combat with %roll% %range of your max health as shield");
+    tooltip: |this, roll| {
+        tooltip!("Start combat with %roll% %range of your max health as shield")
     },
     register: |hooks, _item, _equip, roll| {
         hooks.on_combat_start(move |effects, _char| effects.shield_from_max_health += percent(roll));
@@ -99,8 +99,8 @@ pub static HEALTH_EX: ModType = ModType {
     prefix_name: "immortal",
     roll_range: 0..=0,
     attune: None,
-    show_tooltip: |_this, ui, _roll| {
-        tooltip!("Increase max health by 1234, if no other items give max health");
+    tooltip: |_this, _roll| {
+        tooltip!("Increase max health by 1234, if no other items give max health")
     },
     register: |hooks, item, equip, _roll| {
         let has_health = equip.iter()

@@ -1,12 +1,13 @@
 use enumset::EnumSetType;
 
+use crate::combat::skill::targeting::Targeting;
 use crate::prelude::*;
 use crate::mods::{atk_mod, def_mod, RolledMod};
 use crate::mods::roll_tables::*;
 
 #[repr(u8)]
 #[apply(UnitEnum)]
-#[derive(EnumSetType)]
+#[derive(EnumSetType, Hash)]
 #[enumset(no_super_impls)]
 pub enum ItemType {
     // Fighter
@@ -49,18 +50,25 @@ impl ItemType {
             }
         }
 
+        self.roll_table().roll_mod(rng, mods).roll(rng)
+    }
+
+    pub fn roll_table(&self) -> &'static RollTable {
+        use ItemType::*;
         match *self {
-            Axe => AXE_ROLL_TABLE.roll_mod(rng, mods).roll(rng), 
-            Sword => SWORD_ROLL_TABLE.roll_mod(rng, mods).roll(rng),
-            Crossbow | Bow => panic!(), // attack gems
+            Axe => &AXE_ROLL_TABLE, 
+            Sword => &SWORD_ROLL_TABLE,
+            Crossbow => &SINGLE_TARGET_WEAPON_ROLL_TABLE,
+            Bow => &AOE_WEAPON_ROLL_TABLE,
+            // attack gems
 
-            Gloves => GLOVE_ROLL_TABLE.roll_mod(rng, mods).roll(rng),
+            Gloves => &GLOVE_ROLL_TABLE,
 
-            Shield | Satchel => SHIELD_ROLL_TABLE.roll_mod(rng, mods).roll(rng), // util gem
-            Helmet => HELMET_ROLL_TABLE.roll_mod(rng, mods).roll(rng),
+            Shield | Satchel => &SHIELD_ROLL_TABLE, // util gem
+            Helmet => &HELMET_ROLL_TABLE,
 
-            Armor =>  ARMOR_ROLL_TABLE.roll_mod(rng, mods).roll(rng),
-            Ring =>  RING_ROLL_TABLE.roll_mod(rng, mods).roll(rng),
+            Armor => &ARMOR_ROLL_TABLE,
+            Ring => &RING_ROLL_TABLE,
         }
     }
 
@@ -96,5 +104,19 @@ impl ItemType {
             Ring => include_image!("../../assets/items/ring.png"),
         };
         Image::new(source).fit_to_exact_size(Self::SIZE)
+    }
+
+    pub fn tooltip(&self, targeting: Option<&Targeting>, ui: &mut Ui) {
+        use ItemType::*;
+        match *self {
+            // TODO compute cdr and show it
+            Axe | Crossbow => {ui.label("Attacks an enemy every 2s"); ui.separator();},
+            Sword | Bow => {ui.label("Attacks all enemies every 3s"); ui.label("Two handed"); ui.separator();},
+            Helmet => {ui.label("Uses a defensive skill every 7s"); ui.separator();},
+            Shield => {},
+            Satchel => {},
+            Ring => {ui.label("Changes targeting of linked skill"); targeting.map(|t| t.tooltip(ui)); ui.separator();},
+            Armor | Gloves => {},
+        };
     }
 }

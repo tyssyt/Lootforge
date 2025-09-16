@@ -1,7 +1,5 @@
 use std::iter;
-
 use proc_macro::{Delimiter, Group, Ident, Literal, Punct, Spacing, Span, TokenStream, TokenTree};
-use TokenTree::*;
 
 #[proc_macro]
 pub fn tooltip(input: TokenStream) -> TokenStream {
@@ -16,7 +14,7 @@ fn unwrap_string(input: TokenStream) -> String {
         panic!("tooltip macro expect exactly one string argument");
     }
     match &token_trees[0] {
-        Literal(literal) => literal.to_string(),
+        TokenTree::Literal(literal) => literal.to_string(),
         _ => panic!("tooltip macro expect exactly one string argument"),
     }
 }
@@ -64,93 +62,167 @@ fn tokenize_string(input: String) -> Vec<Token> {
     tokens
 }
 
+
 fn wrap_tokens(tokens: Vec<Token>) -> TokenStream {
+    let tokens = create_job()
+        .chain(tokens.into_iter().flat_map(|t| translate_token(t).into_iter()))
+        .chain(iter::once(ident("job")));
+
+    group(Delimiter::Brace, tokens).into()
+}
+
+fn create_job() -> impl Iterator<Item=TokenTree> {
     [
-        Ident(Ident::new("ui", Span::call_site())),
-        Punct(Punct::new('.', Spacing::Alone)),
-        Ident(Ident::new("horizontal", Span::call_site())),
-        Group(Group::new(Delimiter::Parenthesis, [
-            Punct(Punct::new('|', Spacing::Alone)),
-            Ident(Ident::new("ui", Span::call_site())),
-            Punct(Punct::new('|', Spacing::Alone)),
-            Group(Group::new(Delimiter::Brace, 
-                call("ui", "spacing_mut", TokenStream::new())
-                .chain([                    
-                    Punct(Punct::new('.', Spacing::Alone)),
-                    Ident(Ident::new("item_spacing", Span::call_site())),
-                    Punct(Punct::new('=', Spacing::Alone)),
-                    Ident(Ident::new("vec2", Span::call_site())),
-                    Group(Group::new(Delimiter::Parenthesis, [
-                        Literal(Literal::f32_unsuffixed(0.)),
-                        Punct(Punct::new(',', Spacing::Alone)),
-                        Literal(Literal::f32_unsuffixed(0.)),
-                    ].into_iter().collect())),
-                    Punct(Punct::new(';', Spacing::Alone)),
-                ].into_iter())
-                .chain(tokens.into_iter().flat_map(|t| translate_token(t)))
-                .collect()
-            ))
-        ].into_iter().collect()))
-    ].into_iter().collect()
-}
-
-fn translate_token(token: Token) -> impl Iterator<Item=TokenTree> {
-    match token {
-        Token::Text(text) =>
-            if text.len() > 0 {call("ui", "label", Literal(Literal::string(&text)).into())} else { vec![].into_iter() },
-        Token::Roll => 
-            call("ui", "label", call("roll", "to_string", TokenStream::new()).collect()),
-        Token::Range => 
-            call("ui", "colored_label", [
-                Ident(Ident::new("Color32", Span::call_site())),
-                Punct(Punct::new(':', Spacing::Joint)),
-                Punct(Punct::new(':', Spacing::Alone)),
-                Ident(Ident::new("GRAY", Span::call_site())),
-                Punct(Punct::new(',', Spacing::Alone)),
-                Ident(Ident::new("format", Span::call_site())),
-                Punct(Punct::new('!', Spacing::Alone)),
-                Group(Group::new(Delimiter::Parenthesis,
-                    // TODO clean this mess a bit
-                [
-                    Literal(Literal::string("({}-{})")),
-                    Punct(Punct::new(',', Spacing::Alone)),
-                ].into_iter()
-                    .chain(iter::once(Ident(Ident::new("this", Span::call_site()))))
-                    .chain(iter::once(Punct(Punct::new('.', Spacing::Alone))))
-                    .chain(call("roll_range", "start", TokenStream::new()))
-                    .chain(iter::once(Punct(Punct::new(',', Spacing::Alone))))
-                    .chain(iter::once(Ident(Ident::new("this", Span::call_site()))))
-                    .chain(iter::once(Punct(Punct::new('.', Spacing::Alone))))
-                    .chain(call("roll_range", "end", TokenStream::new()))
-                    .collect())),
-            ].into_iter().collect()),
-        Token::Bleed    => element("Bleed"),
-        Token::Fracture => element("Fracture"),
-        Token::Madness  => element("Madness"),
-        Token::Void     => element("Void"),
-    }
-    .chain(iter::once(Punct(Punct::new(';', Spacing::Alone))))
-}
-
-fn call(obj: &str, fun: &str, args: TokenStream) -> std::vec::IntoIter<TokenTree> {
-    vec![
-        Ident(Ident::new(obj, Span::call_site())),
-        Punct(Punct::new('.', Spacing::Alone)),
-        Ident(Ident::new(fun, Span::call_site())),
-        Group(Group::new(Delimiter::Parenthesis, args)),
+        ident("let"),
+        ident("mut"),
+        ident("job"),
+        punct('='),
+        ident("text"),
+        j_punct(':'),
+        punct(':'),
+        ident("LayoutJob"),
+        group(Delimiter::Brace, [
+            ident("wrap"),
+            punct(':'),
+            ident("text"),
+            j_punct(':'),
+            punct(':'),
+            ident("TextWrapping"),
+            group(Delimiter::Brace, [
+                ident("max_rows"),
+                punct(':'),
+                usize_literal(1),
+                punct(','),
+                j_punct('.'),
+                punct('.'),
+            ].into_iter().chain(default())),
+            punct(','),
+            ident("break_on_newline"),
+            punct(':'),
+            ident("false"),
+            punct(','),
+            j_punct('.'),
+            punct('.'),
+        ].into_iter().chain(default())),
+        punct(';'),
     ].into_iter()
 }
 
-fn element(name: &str) -> std::vec::IntoIter<TokenTree> {
-    call("ui", "colored_label", [
-        Ident(Ident::new("Element", Span::call_site())),
-        Punct(Punct::new(':', Spacing::Joint)),
-        Punct(Punct::new(':', Spacing::Alone)),
-        Ident(Ident::new(name, Span::call_site())),
-        Punct(Punct::new('.', Spacing::Alone)),
-        Ident(Ident::new("color", Span::call_site())),
-        Group(Group::new(Delimiter::Parenthesis, TokenStream::new())),
-        Punct(Punct::new(',', Spacing::Alone)),
-        Literal(Literal::string(&name.to_lowercase())),
-    ].into_iter().collect())
+fn translate_token(token: Token) -> Vec<TokenTree> {
+    let mut statement: Vec<_> = match token {
+        Token::Text(text) if text.len() > 0 =>
+            add_job([string_literal(&text)]).collect(),
+        Token::Text(_)  => return vec![],
+        Token::Roll     => add_job(iter::once(punct('&')).chain(call("roll", "to_string", []))).collect(),
+        Token::Range    => range().collect(),
+        Token::Bleed    => add_job_color([string_literal("bleed")], element("Bleed")).collect(),
+        Token::Fracture => add_job_color([string_literal("fracture")], element("Fracture")).collect(),
+        Token::Madness  => add_job_color([string_literal("madness")], element("Madness")).collect(),
+        Token::Void     => add_job_color([string_literal("void")], element("Void")).collect(),
+    };
+    statement.push(punct(';'));
+    statement
+}
+
+fn range() -> impl Iterator<Item = TokenTree> {
+    fn rr(fun: &str) -> impl Iterator<Item=TokenTree> {
+        [
+            ident("this"),
+            punct('.'),
+        ].into_iter()
+        .chain(call("roll_range", fun, []))
+        .chain(iter::once(punct(',')))
+    }
+
+    add_job_color(
+        [
+            punct('&'),
+            ident("format"),
+            punct('!'),
+            group(Delimiter::Parenthesis,
+                [
+                    string_literal("({}-{})"),
+                    punct(','),
+                ].into_iter()
+                    .chain(rr("start"))
+                    .chain(rr("end"))
+            ),
+        ],
+        [ident("Color32"), j_punct(':'), punct(':'), ident("GRAY")],
+    )
+}
+
+fn add_job(text: impl IntoIterator<Item=TokenTree>) -> impl Iterator<Item = TokenTree> {
+        call("job", "add",
+        text.into_iter()
+        .chain([
+            punct(','),
+            ident("None"),
+        ])
+    )
+}
+fn add_job_color(text: impl IntoIterator<Item=TokenTree>, color: impl IntoIterator<Item=TokenTree>) -> impl Iterator<Item = TokenTree> {
+    call("job", "add",
+        text.into_iter()
+        .chain([
+            punct(','),
+            ident("Some"),
+            group(Delimiter::Parenthesis, color),
+        ])
+    )
+}
+
+fn element(name: &str) -> impl Iterator<Item = TokenTree> {
+    [
+        ident("Element"),
+        j_punct(':'),
+        punct(':'),
+        ident(name),
+        punct('.'),
+        ident("color"),
+        group(Delimiter::Parenthesis, []),
+    ].into_iter()
+}
+
+fn default() -> impl Iterator<Item = TokenTree> {
+    [
+        ident("Default"),
+        j_punct(':'),
+        punct(':'),
+        ident("default"),
+        group(Delimiter::Parenthesis, []),
+    ].into_iter()
+}
+
+fn call(obj: &str, fun: &str, args: impl IntoIterator<Item=TokenTree>) -> impl Iterator<Item = TokenTree> {
+    [
+        ident(obj),
+        punct('.'),
+        ident(fun),
+        group(Delimiter::Parenthesis, args),
+    ].into_iter()
+}
+
+fn group(delimiter: Delimiter, elements: impl IntoIterator<Item=TokenTree>) -> TokenTree {
+    Group::new(delimiter, elements.into_iter().collect()).into()
+}
+
+fn ident(string: &str) -> TokenTree {
+    Ident::new(string, Span::call_site()).into()
+}
+
+fn punct(ch: char) -> TokenTree {
+    Punct::new(ch, Spacing::Alone).into()
+}
+
+fn j_punct(ch: char) -> TokenTree {
+    Punct::new(ch, Spacing::Joint).into()
+}
+
+fn string_literal(string: &str) -> TokenTree {
+    Literal::string(string).into()
+}
+
+fn usize_literal(u: usize) -> TokenTree {
+    Literal::usize_unsuffixed(u).into()
 }

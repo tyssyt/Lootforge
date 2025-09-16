@@ -9,6 +9,7 @@ use crate::panels::dungeon::combatant::{self, CombatantData};
 use crate::panels::rewards::{self, RewardsWindow};
 use crate::prelude::*;
 
+use crate::tutorials::visibility::Visibility;
 use crate::{
     combat::battle::Battle,
     dungeon::dungeon_data::DungeonData,
@@ -48,6 +49,7 @@ impl DungeonPanel {
         &mut self,
         ui: &mut Ui,
         dungeon: &mut DungeonData,
+        visibility: &Visibility,
         wardrobe: &Wardrobe,
         rewards_window: &mut RewardsWindow,
         frame_info: &FrameInfo,
@@ -64,19 +66,21 @@ impl DungeonPanel {
                 }
             }
 
-            ui.with_layout(Layout::right_to_left(Align::BOTTOM), |ui| {
-                if ui.button("Cancel Run").clicked() {
-                    dungeon.cur.cancel();
-                }
-                if ui
-                    .checkbox(&mut dungeon.auto_restart, "auto restart")
-                    .clicked()
-                    && dungeon.auto_restart
-                    && dungeon.cur.finished
-                {
-                    dungeon.restart(wardrobe.equipped());
-                }
-            });
+            if visibility.dungeon_buttons {
+                ui.with_layout(Layout::right_to_left(Align::BOTTOM), |ui| {
+                    if ui.button("Cancel Run").clicked() {
+                        dungeon.cur.cancel();
+                    }
+                    if ui
+                        .checkbox(&mut dungeon.auto_restart, "auto restart")
+                        .clicked()
+                        && dungeon.auto_restart
+                        && dungeon.cur.finished
+                    {
+                        dungeon.restart(wardrobe.equipped());
+                    }
+                });
+            }
         });
 
         ui.separator();

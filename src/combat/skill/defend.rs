@@ -17,6 +17,7 @@ pub struct Defend {
     pub shield: f32,
     pub heal: f32,
     pub buffs: Vec<Buff>,
+    pub cdr: u16,
 }
 
 fn def(skill: &Skill, user: &mut Combatant) -> DefStats {

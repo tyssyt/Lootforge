@@ -1,6 +1,9 @@
+use egui::text::LayoutJob;
 use roll_tables::ALL_MODS;
 
-use crate::{combat::hooks::CombatHooks, equipment::equipment::EquipEnum, item::item::Item, mods::attune::AttuneGroup, panels::forge::forge, prelude::*};
+use crate::{
+    combat::hooks::CombatHooks, equipment::equipment::EquipEnum, item::item::Item, mods::attune::AttuneGroup, panels::forge::tabs::Tab, prelude::*
+};
 
 pub mod atk_mod;
 pub mod attune;
@@ -23,9 +26,10 @@ impl RolledMod {
         // TODO check how poe and d3/4 show mods
         let mod_type = self.mod_type();
         if mod_type.attune.is_some() {
-            ui.add(forge::Tab::Attune.image().fit_to_exact_size(vec2(16., 16.)));
+            ui.add(Tab::Attune.image().fit_to_exact_size(vec2(16., 16.)));
         }
-        (mod_type.show_tooltip)(&self.mod_type(), ui, self.roll);
+        let job = (mod_type.tooltip)(&self.mod_type(), self.roll);
+        ui.label(job);
     }
     pub fn register(&self, hooks: &mut CombatHooks, item: &Item, equip: &EquipEnum) {
         (self.mod_type().register)(hooks, item, equip, self.roll);
@@ -39,14 +43,13 @@ impl RolledMod {
 // right now its the size if a pointer, that would add enum overhead
 // alternativly, I could just store the mod id, not like its read often (and the dungeon and store a ref)
 
-
 pub struct ModType {
     pub id: u16,
     pub prefix_name: &'static str,
     pub roll_range: RangeInclusive<u16>,
     pub attune: Option<&'static AttuneGroup>,
 
-    pub show_tooltip: fn(&Self, &mut Ui, u16), // potentially, we can do this as a string with placeholder and style info... but lets get it decent for a good number of mods before we begin that
+    pub tooltip: fn(&Self, u16) -> LayoutJob, // potentially, we can do this as a string with placeholder and style info... but lets get it decent for a good number of mods before we begin that
     // longer description for book
     pub register: fn(hooks: &mut CombatHooks, item: &Item, equip: &EquipEnum, roll: u16),
 }
@@ -61,9 +64,9 @@ impl Eq for &'static ModType {}
 impl std::fmt::Debug for ModType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ModType")
-        .field("name", &self.prefix_name)
-        .field("id", &self.id)
-        .finish()
+            .field("name", &self.prefix_name)
+            .field("id", &self.id)
+            .finish()
     }
 }
 
@@ -75,8 +78,12 @@ impl ModType {
         }
     }
 
+    pub fn has_roll(&self) -> bool {
+        self.roll_range.end() - self.roll_range.start() > 0
+    }
+
     pub fn attunement(&'static self) -> Option<(&'static AttuneGroup, usize)> {
         // TODO this should be pre computable at compile time, but it's weird because then mod and group depend on each other
-        self.attune.map(|group| (group, group.idx(self).unwrap()) )
+        self.attune.map(|group| (group, group.idx(self).unwrap()))
     }
 }

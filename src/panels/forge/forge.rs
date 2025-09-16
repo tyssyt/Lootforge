@@ -1,10 +1,15 @@
+use crate::panels::forge::animation::ForgeAnimation;
 use crate::panels::forge::attune::Attune;
 use crate::panels::forge::reroll_random::RerollRandom;
 use crate::panels::forge::reroll_target::RerollTarget;
+use crate::panels::forge::tabs::{Tab, Tabs};
 use crate::panels::forge::upgrade::Upgrade;
 use crate::prelude::*;
 
 use crate::stash::filters::ItemFilter;
+use crate::stash::stash::FilterSource;
+use crate::stats::Stats;
+use crate::tutorials::visibility::Visibility;
 use crate::widgets::selectable_image::SelectableImage;
 use crate::{
     item::item::ItemRef, stash::stash::Stash, widgets::{
@@ -12,43 +17,59 @@ use crate::{
     }
 };
 
-#[apply(Default)]
+#[derive(Default, Debug)]
 pub struct ForgePanel {
-    tab: Tab,
-    base: ItemRef,
+    pub tabs: Tabs,
+    pub base: ItemRef,
     cached_filter: Option<Option<ItemFilter>>,
-
-    upgrade: Upgrade,
-    reroll_random: RerollRandom,
-    reroll_target: RerollTarget,
-    attune: Attune,
+    animation: Option<(ForgeAnimation, ItemRef)>,
 }
 
 impl ForgePanel {
-    pub fn show(&mut self, ui: &mut Ui, stash: &mut Stash) {
+    pub fn show(&mut self, ctx: &Context, ui: &mut Ui, stash: &mut Stash, visibility: &Visibility, stats: &mut Stats) {
+        if self.animation.is_some() {
+            ui.disable();
+        }
+
         let mut changed = false;
         ui.horizontal(|ui| {
-            changed |= ui.selectable_image(&mut self.tab, Tab::Upgrade, Tab::Upgrade.image()).changed();
-            changed |= ui.selectable_image(&mut self.tab, Tab::RerollRandom, Tab::RerollRandom.image()).changed();
-            changed |= ui.selectable_image(&mut self.tab, Tab::RerollTarget, Tab::RerollTarget.image()).changed();
-            changed |= ui.selectable_image(&mut self.tab, Tab::Attune, Tab::Attune.image()).changed();
-            changed |= ui.add_enabled(false, SelectableImage::new(false, Tab::Refine.image())).changed();
-            // changed |= ui.selectable_image(&mut self.tab, Tab::Refine, Tab::Refine.image()).changed();
-            changed |= ui.add_enabled(false, SelectableImage::new(false, Tab::Remove.image())).changed();
-            // changed |= ui.selectable_image(&mut self.tab, Tab::Remove, Tab::Remove.image()).changed();
+            changed |= ui.selectable_image(&mut self.tabs.active, Tab::Upgrade, Tab::Upgrade.image()).changed();
+            changed |= self.selection_button(ui, Tab::RerollTarget, visibility.forge_reroll_target);
+            changed |= self.selection_button(ui, Tab::RerollRandom, visibility.forge_reroll_random);
+            changed |= self.selection_button(ui, Tab::Attune, visibility.attune);
+            changed |= self.selection_button(ui, Tab::Refine, visibility.refine);
+            changed |= self.selection_button(ui, Tab::Remove, visibility.forge_remove);
         });
 
         ui.separator();
 
         let old_item_id = self.base.upgrade().map_or(0, |i| i.id);
-        changed |= match self.tab {
-            Tab::Upgrade      => self.upgrade.show(&mut self.base, ui, stash),
-            Tab::RerollRandom => self.reroll_random.show(&mut self.base, ui, stash),
-            Tab::RerollTarget => self.reroll_target.show(&mut self.base, ui, stash),
-            Tab::Attune       => self.attune.show(&mut self.base, ui, stash),
-            Tab::Refine => false,       // TODO
-            Tab::Remove => false,       // TODO
-        };
+        let(tab_changed, animation) = self.tabs.active_mut().show(&mut self.base, ui, stash, visibility);
+        changed |= tab_changed;
+        if let Some(animation) = animation {
+            self.animation = Some((animation, Weak::new()));
+        }
+
+        if let Some((animation, result)) = &mut self.animation {
+            if let Some(item) = result.upgrade().or(self.base.upgrade()) {
+                let mut items: Vec<_> = self.tabs.active().materials();
+                items.insert(0, item);
+                let (finished, forge) = animation.show(ctx, items, visibility);                
+                
+                if forge && result.upgrade().is_none() {
+                    if let Some(base) = self.base.upgrade() {
+                        let new_item = self.tabs.active_mut().forge(base, stash, stats);
+                        *result = new_item;
+                        changed = true;
+                    }
+                }
+                if finished {
+                    self.animation = None;
+                }
+            } else {
+                self.animation = None;
+            }
+        }
 
         if changed {
             self.cached_filter = None;
@@ -56,58 +77,34 @@ impl ForgePanel {
 
         let new_item = self.base.upgrade();
         if new_item.as_ref().map_or(0, |i| i.id) != old_item_id {
-            self.upgrade = Upgrade::default();
-            self.reroll_random = RerollRandom::default();
-            self.reroll_target = RerollTarget::default();
-            self.attune = Attune::default();
+            self.tabs.upgrade = Upgrade::default();
+            self.tabs.reroll_target = RerollTarget::default();
+            self.tabs.reroll_random = RerollRandom::default();
+            self.tabs.attune = Attune::default();
         }
     }
 
-    pub fn filter(&mut self) -> Option<&ItemFilter> {
+    fn selection_button(&mut self, ui: &mut Ui, tab: Tab, enabled: bool) -> bool {
+        if enabled {
+            ui.selectable_image(&mut self.tabs.active, tab, tab.image()).changed()
+        } else {
+            ui.add_enabled(false, SelectableImage::new(false, tab.image())).changed()
+        }
+    }
+
+    pub fn filter(&mut self) -> Option<(FilterSource, &ItemFilter)> {
+        // TODO there must be a way to use these bayillion methods on Option to one-liner this somehow
         if self.cached_filter.is_none() {
             self.cached_filter = Some(self.create_filter());
         }
-        self.cached_filter.as_ref().unwrap().as_ref()
+        self.cached_filter.as_ref().unwrap().as_ref().map(|f| (FilterSource::Forge, f))
     }
 
     fn create_filter(&self) -> Option<ItemFilter> {
         if let Some(base) = self.base.upgrade() {
-            match self.tab {
-                Tab::Upgrade => Some(self.upgrade.filter(&base)),
-                Tab::RerollRandom => Some(self.reroll_random.filter(&base)),
-                Tab::RerollTarget => Some(self.reroll_target.filter(&base)),
-                Tab::Attune => self.attune.filter(&base),
-                Tab::Refine => None, // TODO
-                Tab::Remove => None, // TODO
-            }
+            self.tabs.active().create_filter(&base)
         } else {
             None
         }
-    }
-}
-
-#[apply(UnitEnum)]
-#[derive(Default)]
-pub enum Tab {
-    #[default]
-    Upgrade,
-    RerollRandom,
-    RerollTarget,
-    Attune,
-    Refine, // or enhance, temper, anneal
-    Remove,
-}
-impl Tab {
-    pub fn image(&self) -> Image<'_> {
-        use Tab::*;
-        let source = match *self {
-            Upgrade => include_image!("../../../assets/icons/upgrade.png"),
-            RerollRandom => include_image!("../../../assets/icons/cycle.png"),
-            RerollTarget => include_image!("../../../assets/icons/card-exchange.png"),
-            Attune => include_image!("../../../assets/icons/recycle.png"),
-            Refine => include_image!("../../../assets/icons/up-card.png"),
-            Remove => include_image!("../../../assets/icons/card-burn.png"),
-        };
-        Image::new(source).fit_to_exact_size(vec2(32., 32.))
     }
 }

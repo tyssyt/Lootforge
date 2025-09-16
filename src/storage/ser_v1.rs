@@ -5,17 +5,43 @@ use std::{
     u8,
 };
 
-use crate::{
-    combat::skill::targeting::Targeting, dungeon::{dungeon::Dungeon, dungeon_data::DungeonData, floor::Floor, reward::RewardChest}, elemental::Element, equipment::{
-        equipment::{CommonEquip, FighterEquip},
-        wardrobe::{EquipmentSet, Wardrobe},
-    }, item::{item::{Item, ItemRef}, item_type::ItemType, tags::{ItemTags, Rating}}, mods::RolledMod, prelude::*, stash::stash::Stash, timekeeper::Timekeeper, LootforgeApp
-};
+use enumset::EnumSet;
 use web_time::SystemTime;
 
-use super::{ser, storage_manager::StorageManager};
+use crate::{game::Model, prelude::*, stats::Stats, storage::ser::MAGIC, tutorials::{self, attunement::AttunementTutorial, forge_intro::{self, ForgeIntro}, intro::{self, Intro}, reroll_random::{self, RerollRandomTutorial}, reroll_target::{self, RerollTargetTutorial}, tutorial::{TutorialEnum, TutorialPlayer}}};
+use crate::combat::skill::targeting::Targeting;
+use crate::dungeon::{dungeon::Dungeon, dungeon_data::DungeonData, floor::Floor, reward::RewardChest};
+use crate::elemental::Element;
+use crate::equipment::{equipment::{CommonEquip, FighterEquip}, wardrobe::{EquipmentSet, Wardrobe}};
+use crate::item::{item::{Item, ItemRef}, item_type::ItemType, tags::{ItemTags, Rating}};
+use crate::mods::RolledMod;
+use crate::stash::stash::Stash;
+use crate::timekeeper::Timekeeper;
+
 
 const CRC: crc::Crc<u32> = crc::Crc::<u32>::new(&crc::CRC_32_ISO_HDLC);
+
+// trait SerV1: Sized {
+//     fn ser(&self, bytes: &mut Vec<u8>);
+//     fn deser(bytes: &mut &[u8]) -> Option<Self>;
+// }
+
+// impl SerV1 for Timekeeper {
+
+//     fn ser(&self, bytes: &mut Vec<u8>) {
+//         ser_u64(bytes, self.last_save_wall.duration_since(SystemTime::UNIX_EPOCH).unwrap().as_millis() as u64);
+//         ser_u64(bytes, self.last_save_sim.duration_since(SystemTime::UNIX_EPOCH).unwrap().as_millis() as u64);
+//         ser_u64(bytes, self.game_start.duration_since(SystemTime::UNIX_EPOCH).unwrap().as_millis() as u64);
+//     }
+//     fn deser(bytes: &mut &[u8]) -> Option<Timekeeper> {
+//         Some(Timekeeper::new (
+//             SystemTime::UNIX_EPOCH + Duration::from_millis(deser_u64(bytes)?),
+//             SystemTime::UNIX_EPOCH + Duration::from_millis(deser_u64(bytes)?),
+//             SystemTime::UNIX_EPOCH + Duration::from_millis(deser_u64(bytes)?),
+//         ))
+//     }
+
+// }
 
 pub fn validate(bytes: &[u8]) -> Option<u64> {
     if bytes.len() < 1000 {
@@ -31,47 +57,62 @@ pub fn validate(bytes: &[u8]) -> Option<u64> {
 
 // TODO if I use a trait, I don't have to make everything pub :)
 
-pub fn ser(app: &LootforgeApp, epoch_millis: u64) -> Vec<u8> {
+pub fn ser(model: &Model) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(1000);
 
-    bytes.extend_from_slice(&ser::MAGIC);
+    bytes.extend_from_slice(&MAGIC);
     ser_u8(&mut bytes, 1);
-    ser_u64(&mut bytes, epoch_millis);
-    let items = ser_stash(&mut bytes, &app.stash);
-    ser_wardrobe(&mut bytes, &app.wardrobe, &items);
-    ser_dungeon_data(&mut bytes, &app.dungeon);
+    ser_timekeeper(&mut bytes, &model.timekeeper);
+    let items = ser_stash(&mut bytes, &model.stash);
+    ser_wardrobe(&mut bytes, &model.wardrobe, &items);
+    ser_dungeon_data(&mut bytes, &model.dungeon);
+    ser_stats(&mut bytes, &model.stats);
+    ser_tutorial(&mut bytes, &model.tutorial);
 
     let check_sum = CRC.checksum(&bytes).to_le_bytes();
     bytes.extend_from_slice(&check_sum);
     bytes
 }
 
-pub fn deser(storage_manager: StorageManager, mut bytes: &[u8]) -> Option<LootforgeApp> {
-    let ts = validate(bytes)?;
-    let mut timekeeper = Timekeeper::default();
-    timekeeper.last_save_sim = SystemTime::UNIX_EPOCH + Duration::from_millis(ts);
-
-    bytes = &bytes[17..bytes.len() - 4];
-
+pub fn deser(mut bytes: &[u8]) -> Option<Model> {
+    validate(bytes);
+    bytes = &bytes[9..bytes.len() - 4];
+    
+    let timekeeper = deser_timekeeper(&mut bytes)?;
     let stash = deser_stash(&mut bytes)?;
     let wardrobe = deser_wardrobe(&mut bytes, &stash)?;
     let dungeon_data = deser_dungeon_data(&mut bytes)?;
+    let stats = deser_stats(&mut bytes)?;
+    let tutorial = deser_tutorial(&mut bytes)?;
 
-    Some(LootforgeApp {
+    Some(Model {
         timekeeper,
-        storage_manager,
         stash,
         wardrobe,
         dungeon: dungeon_data,
-        ..Default::default()
+        stats,
+        tutorial,
     })
+}
+
+fn ser_timekeeper(bytes: &mut Vec<u8>, timekeeper: &Timekeeper) {
+    ser_u64(bytes, timekeeper.last_save_wall.duration_since(SystemTime::UNIX_EPOCH).unwrap().as_millis() as u64);
+    ser_u64(bytes, timekeeper.last_save_sim.duration_since(SystemTime::UNIX_EPOCH).unwrap().as_millis() as u64);
+    ser_u64(bytes, timekeeper.game_start.duration_since(SystemTime::UNIX_EPOCH).unwrap().as_millis() as u64);
+}
+fn deser_timekeeper(bytes: &mut &[u8]) -> Option<Timekeeper> {
+    Some(Timekeeper::new (
+        SystemTime::UNIX_EPOCH + Duration::from_millis(deser_u64(bytes)?),
+        SystemTime::UNIX_EPOCH + Duration::from_millis(deser_u64(bytes)?),
+        SystemTime::UNIX_EPOCH + Duration::from_millis(deser_u64(bytes)?),
+    ))
 }
 
 fn ser_stash(bytes: &mut Vec<u8>, stash: &Stash) -> BTreeMap<usize, u32> {
     let mut items = BTreeMap::new();
 
-    ser_u32(bytes, stash.items().len() as u32);
-    for (i, item) in stash.items().iter().enumerate() {
+    ser_u32(bytes, stash.len() as u32);
+    for (i, item) in stash.all().iter().rev().enumerate() {
         ser_item(bytes, item.as_ref(), true);
         if item.tags.any_wardrobe() {
             items.insert(item.id, (i + 1) as u32);
@@ -108,7 +149,7 @@ fn deser_wardrobe(bytes: &mut &[u8], stash: &Stash) -> Option<Wardrobe> {
         if id == 0 {
             Some(Weak::new())
         } else {
-            Some(Rc::downgrade(&stash.find(id)?))
+            Some(Rc::downgrade(&stash.find_by_id(id)?))
         }
     };
 
@@ -187,29 +228,6 @@ fn deser_equipment_set(bytes: &mut &[u8], mut deser_slot: impl FnMut(&mut &[u8])
     Some(set)
 }
 
-fn ser_rewards(bytes: &mut Vec<u8>, rewards: &BTreeMap<u16, Vec<RewardChest>>) {
-    let rewards_len: usize = rewards.values().map(|r| r.len()).sum();
-    ser_u32(bytes, rewards_len as u32);
-    for chest in rewards.values().flatten() {
-        ser_u16(bytes, chest.depth);
-        ser_u16(bytes, chest.items.len() as u16);
-        for item in &chest.items {
-            ser_item(bytes, item, false);
-        }
-    }
-}
-fn deser_rewards(bytes: &mut &[u8]) -> Option<BTreeMap<u16, Vec<RewardChest>>> {    
-    let mut rewards: BTreeMap<u16, Vec<RewardChest>> = BTreeMap::new();
-    let len = deser_u32(bytes)?;
-    for _ in 0..len {
-        let depth = deser_u16(bytes)?;
-        let len = deser_u16(bytes)?;
-        let items = (0..len).map(|_| deser_item(bytes, false)).collect::<Option<_>>()?;
-        rewards.entry(depth).or_default().push(RewardChest { depth, items });
-    }
-    Some(rewards)
-}
-
 fn ser_dungeon_data(bytes: &mut Vec<u8>, dungeon_data: &DungeonData) {
     ser_dungeon(bytes, &dungeon_data.cur);
     ser_rewards(bytes, &dungeon_data.rewards);
@@ -224,7 +242,6 @@ fn deser_dungeon_data(bytes: &mut &[u8]) -> Option<DungeonData> {
 }
 
 fn ser_dungeon(bytes: &mut Vec<u8>, dungeon: &Dungeon) {
-    // TODO ser the auto restart bit outside
     ser_u8(bytes, dungeon.finished as u8);
     if dungeon.finished {
         return;
@@ -301,6 +318,82 @@ fn dungeon_checksum(level: &Floor) -> u32 {
     }
 
     CRC.checksum(&checksum)
+}
+
+fn ser_rewards(bytes: &mut Vec<u8>, rewards: &BTreeMap<u16, Vec<RewardChest>>) {
+    let rewards_len: usize = rewards.values().map(|r| r.len()).sum();
+    ser_u32(bytes, rewards_len as u32);
+    for chest in rewards.values().flatten() {
+        ser_u16(bytes, chest.depth);
+        ser_u16(bytes, chest.items.len() as u16);
+        for item in &chest.items {
+            ser_item(bytes, item, false);
+        }
+    }
+}
+fn deser_rewards(bytes: &mut &[u8]) -> Option<BTreeMap<u16, Vec<RewardChest>>> {    
+    let mut rewards: BTreeMap<u16, Vec<RewardChest>> = BTreeMap::new();
+    let len = deser_u32(bytes)?;
+    for _ in 0..len {
+        let depth = deser_u16(bytes)?;
+        let len = deser_u16(bytes)?;
+        let items = (0..len).map(|_| deser_item(bytes, false)).collect::<Option<_>>()?;
+        rewards.entry(depth).or_default().push(RewardChest { depth, items });
+    }
+    Some(rewards)
+}
+
+fn ser_stats(bytes: &mut Vec<u8>, stats: &Stats) {
+    ser_u32(bytes, stats.runs_finished);
+    ser_u32(bytes, stats.items_found);
+    
+    ser_u32(bytes, stats.forged_upgrade);
+    ser_u32(bytes, stats.forged_reroll_target);
+    ser_u32(bytes, stats.forged_reroll_random);
+    ser_u32(bytes, stats.forged_attune);
+    ser_u32(bytes, stats.forged_refine);
+    ser_u32(bytes, stats.forged_remove);
+    
+    ser_u16(bytes, stats.dungeon_deepest_cleared_floor);
+}
+fn deser_stats(bytes: &mut &[u8]) -> Option<Stats> {
+    Some(Stats {
+        runs_finished: deser_u32(bytes)?,
+        items_found: deser_u32(bytes)?,
+        forged_upgrade: deser_u32(bytes)?,
+        forged_reroll_target: deser_u32(bytes)?,
+        forged_reroll_random: deser_u32(bytes)?,
+        forged_attune: deser_u32(bytes)?,
+        forged_refine: deser_u32(bytes)?,
+        forged_remove: deser_u32(bytes)?,
+        dungeon_deepest_cleared_floor: deser_u16(bytes)?,
+    })
+}
+
+fn ser_tutorial(bytes: &mut Vec<u8>, tutorial: &TutorialPlayer) {
+    ser_u32(bytes, tutorial.watched.as_u32());
+    match &tutorial.active {
+        None => ser_u8(bytes, 0),
+        Some(TutorialEnum::Intro(t)) => { ser_u8(bytes, 1); ser_u8(bytes, t.step as u8); },
+        Some(TutorialEnum::ForgeIntro(t)) => { ser_u8(bytes, 2); ser_u8(bytes, t.step as u8); },
+        Some(TutorialEnum::RerollRandomTutorial(t)) => { ser_u8(bytes, 3); ser_u8(bytes, t.step as u8); },
+        Some(TutorialEnum::AttunementTutorial(t)) => { ser_u8(bytes, 4); ser_u8(bytes, t.step as u8); },
+        Some(TutorialEnum::RerollTargetTutorial(t)) => { ser_u8(bytes, 5); ser_u8(bytes, t.step as u8); },
+    }
+}
+fn deser_tutorial(bytes: &mut &[u8]) -> Option<TutorialPlayer> {
+    let watched = EnumSet::from_u32(deser_u32(bytes)?);
+    let tutorial = match deser_u8(bytes)? {
+        0 => None,
+        1 => Some(TutorialEnum::Intro(Intro{ step: intro::Step::from_repr(deser_u8(bytes)?)? })),
+        2 => Some(TutorialEnum::ForgeIntro(ForgeIntro{ step: forge_intro::Step::from_repr(deser_u8(bytes)?)? })),
+        3 => Some(TutorialEnum::RerollRandomTutorial(RerollRandomTutorial{ step: reroll_random::Step::from_repr(deser_u8(bytes)?)? })),
+        4 => Some(TutorialEnum::AttunementTutorial(AttunementTutorial{ step: tutorials::attunement::Step::from_repr(deser_u8(bytes)?)? })),
+        5 => Some(TutorialEnum::RerollTargetTutorial(RerollTargetTutorial{ step: reroll_target::Step::from_repr(deser_u8(bytes)?)? })),
+        _ => panic!(),
+    };
+
+    Some( TutorialPlayer::new(tutorial, watched) )
 }
 
 // --

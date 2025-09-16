@@ -100,7 +100,7 @@ pub static RING_ROLL_TABLE: RollTable = RollTable::new(
 );
 
 // sub tables
-static SINGLE_TARGET_WEAPON_ROLL_TABLE: RollTable = RollTable::new(
+pub static SINGLE_TARGET_WEAPON_ROLL_TABLE: RollTable = RollTable::new(
     &[
         Table(&WEAPON_ROLL_TABLE),
         Mod(&DEBUFF_OFF_ST, 0.8, true),
@@ -108,7 +108,7 @@ static SINGLE_TARGET_WEAPON_ROLL_TABLE: RollTable = RollTable::new(
     ],
     &[],
 );
-static AOE_WEAPON_ROLL_TABLE: RollTable = RollTable::new(
+pub static AOE_WEAPON_ROLL_TABLE: RollTable = RollTable::new(
     &[
         Table(&WEAPON_ROLL_TABLE),
         Mod(&DEBUFF_OFF_AOE, 0.8, true),
@@ -190,7 +190,7 @@ impl RollTable {
         }
     }
 
-    fn mods(&self) -> impl Iterator<Item = &'static ModType> {
+    pub fn mods(&self) -> impl Iterator<Item = &'static ModType> {
         self.table.iter()
             .flat_map(|e| e.mods())
             .sorted_by_key(|m| m.id)

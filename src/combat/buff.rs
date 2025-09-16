@@ -178,11 +178,13 @@ impl AttunedBuff {
         }
         ui.horizontal_wrapped(|ui| {
             ui.add(Self::ICON.image());
+
             let res: Elemental<f32> = buffs.iter().map(|b| Elemental::default().with(b.value, b.element)).sum();
-            ui.label(format!(
-                "Add {}/{}/{}/{} Resistance",
-                res.bleed, res.fracture, res.madness, res.void
-            ));
+            let mut job = LayoutJob::default();
+            job.add("Add ", None);
+            job.add_elemental(res, "/");
+            job.add(" Resistance ", None);
+            ui.label(job);
         });
     }
 }
@@ -209,11 +211,13 @@ impl ReverbBuff {
         }
         ui.horizontal_wrapped(|ui| {
             ui.add(Self::ICON.image());
+
             let damage: Elemental<f32> = buffs.iter().map(|b| b.damage).sum();
-            ui.label(format!(
-                "Add {}/{}/{}/{} Damage to the next Attack",
-                damage.bleed, damage.fracture, damage.madness, damage.void
-            ));
+            let mut job = LayoutJob::default();
+            job.add("Add ", None);
+            job.add_elemental(damage, "/");
+            job.add(" Damage to the next Attack", None);
+            ui.label(job);
         });
     }
 }
@@ -257,7 +261,11 @@ impl BleedDebuff {
         let ticks = buffs.iter().map(|b| b.ticks).sum::<u8>() as f32;
         ui.horizontal_wrapped(|ui| {
             ui.add(Self::ICON.image());
-            ui.label(format!("Take 10% of your max heath as %bleed damage every second for {} seconds", ticks / 10.));
+            let mut job = LayoutJob::default();
+            job.add("Take 10% of your max heath as ", None);
+            job.add_element("bleed", Element::Bleed);
+            job.add(&format!(" damage every second for {} seconds", ticks / 10.), None);
+            ui.label(job);
         });
     }
 }

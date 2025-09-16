@@ -23,6 +23,13 @@ pub struct ItemFilter {
     mod_count: u32,
 }
 impl ItemFilter {
+    pub fn all() -> Self {
+        Self {
+            types: EnumSet::all(),
+            rating: EnumSet::all(),
+            ..Default::default()
+        }
+    }
     pub fn new(item_type: ItemType, rating: EnumSet<Rating>, rank: u8, mods: impl Iterator<Item = (u16, u8)>, excluded_item_ids: impl IntoIterator<Item = usize>) -> Self {
         Self {
             types: EnumSet::only(item_type),
@@ -40,6 +47,14 @@ impl ItemFilter {
             attunement,
             rating,
             excluded_item_ids: excluded_item_ids.into_iter().collect(),
+            ..Default::default()
+        }
+    }
+    pub fn of_rank(rank: u8) -> Self {
+        Self {
+            types: EnumSet::all(),
+            rating: EnumSet::all(),
+            ranks: rank..=rank,
             ..Default::default()
         }
     }
@@ -95,6 +110,14 @@ impl ItemFilter {
     pub fn remove_mod(&mut self, id: u16) {
         if self.mods.remove(&id).is_some() {
             self.mod_count += 1;
+        }
+    }
+
+    pub fn types(&self) -> EnumSet<ItemType> {
+        if self.types.is_empty() {
+            EnumSet::all()
+        } else {
+            self.types
         }
     }
 

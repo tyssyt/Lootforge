@@ -1,10 +1,11 @@
+use crate::panels::encyclopedia::EncyclopediaWindow;
 use crate::prelude::*;
 
 use crate::widgets::selectable_image::SelectableImage;
 
 use super::settings::SettingsWindow;
 
-pub fn show(ui: &mut Ui, settings: &mut SettingsWindow) -> bool {
+pub fn show(ui: &mut Ui, settings: &mut SettingsWindow, encyclopedia: &mut EncyclopediaWindow) -> bool {
 
     let force_compact_mode = ui.ctx().screen_rect().width() < 1337.;
     if force_compact_mode {
@@ -23,6 +24,12 @@ pub fn show(ui: &mut Ui, settings: &mut SettingsWindow) -> bool {
         let image = Image::new(source).fit_to_exact_size(vec2(32., 32.));
         if ui.add(SelectableImage::new(false, image)).clicked() {
             settings.open();
+        }
+
+        let source = include_image!("../../assets/icons/book.png");
+        let image = Image::new(source).fit_to_exact_size(vec2(32., 32.));
+        if ui.add(SelectableImage::new(false, image)).clicked() {
+            encyclopedia.open();
         }
 
         if !force_compact_mode {

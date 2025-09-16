@@ -118,25 +118,23 @@ fn show_skills_bars(ui: &mut Ui, char: &Combatant) {
 }
 
 fn show_tooltip(ui: &mut Ui, char: &Combatant, char_stats: &CharStats) {
-    // TODO use layout job
     ui.set_min_width(200.);
 
-    let health = if char.shield > 0. {
-        format!(
-            "HP: {:.0}+{:.0} / {:.0}",
-            char.health, char.shield, char_stats.max_health
-        )
-    } else {
-        format!("HP:  {:.0} / {:.0}", char.health, char_stats.max_health)
-    };
-    ui.label(health);
-    ui.label(format!(
-        "Resistances: {}/{}/{}/{}",
-        char_stats.resistances.bleed,
-        char_stats.resistances.fracture,
-        char_stats.resistances.madness,
-        char_stats.resistances.void
-    ));
+    let mut health_job = LayoutJob::default();
+    health_job.add("HP: ", None);
+    health_job.add(&format!("{:.0}", char.health), Some(Color32::RED));
+    if char.shield > 0. {
+        health_job.add("+", None);
+        health_job.add(&format!("{:.0}", char.shield), Some(Color32::LIGHT_GRAY));
+    }
+    health_job.add(&format!(" / {:.0}", char_stats.max_health), None);
+    ui.label(health_job);
+
+    let mut res_job = LayoutJob::default();
+    res_job.add("Resistances: ", None);
+    res_job.add_elemental(char_stats.resistances, "/");
+    ui.label(res_job);
+
     ui.label(format!(
         "Heal Power: {}%, Shield Power: {}%",
         char_stats.heal_power * 100.,

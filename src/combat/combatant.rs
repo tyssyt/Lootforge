@@ -93,11 +93,13 @@ impl Combatant {
             attack.penetration = attack.penetration + depth as f32;
         });
         let weakness = *Element::VARIANTS.pick(rng);
+        let strength = *Element::VARIANTS.pick(rng);
         hooks.on_char(move |char: &mut CharStats| {
             char.resistances = char.resistances + (depth as f32) / 2.;
             char.resistances.set(char.resistances.get(weakness) - 10., weakness);
+            char.resistances.set(char.resistances.get(strength) + 10., strength);
         });
-        
+
         let damage_type = *Element::VARIANTS.pick(rng);
         let mut enemy = Self {
             kind: CombatantKind::Enemy(i, kind),

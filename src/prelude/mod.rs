@@ -12,6 +12,7 @@ pub use itertools::*;
 
 pub use egui::*;
 pub use egui_extras::*;
+pub use egui::text::*;
 pub use emath::easing;
 
 pub use std::ops;
@@ -23,5 +24,6 @@ pub use std::cell::{Cell, RefCell};
 
 pub use lootforge_macros::*;
 pub use crate::util::*;
+pub use crate::widgets::layout_job_ext::LayoutJobExtension;
 
-pub use log::{info, warn, error};
+pub use log::{debug, info, warn, error, log_enabled};

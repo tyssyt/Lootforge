@@ -1,4 +1,4 @@
-use crate::{equipment::{equipment::{Equip, EquipChange, FighterEquip}, wardrobe::{ItemSlot, Wardrobe}}, explorer::Explorer, item::item::ItemRef, prelude::*, stash::stash::Stash, widgets::item_drop_zone::item_drop_zone};
+use crate::{equipment::{equipment::{Equip, EquipChange, FighterEquip}, wardrobe::{ItemSlot, Wardrobe}}, explorer::Explorer, item::item::ItemRef, prelude::*, stash::stash::Stash, tutorials::visibility::Visibility, widgets::item_drop_zone::item_drop_zone};
 
 #[apply(Default)]
 pub struct GearPanel {
@@ -6,7 +6,18 @@ pub struct GearPanel {
 }
 
 impl GearPanel {
-    pub fn show(&mut self, ui: &mut Ui, wardrobe: &mut Wardrobe, stash: &Stash) {
+    pub fn show(&mut self, ui: &mut Ui, wardrobe: &mut Wardrobe, stash: &Stash, visibility: &Visibility) {
+        if visibility.wardrobes_selector {
+            self.show_header(ui, wardrobe);
+        }
+
+        // TODO add unequip logic for things that can be equipped by other chars
+        let changes = self.show_fighter_grid(ui, &mut wardrobe.sets[self.open].fighter_equip, stash, visibility);
+        self.update_changes(changes, wardrobe.is_equipped(self.open));
+        // TODO calc some stats and show them
+    }
+
+    fn show_header(&mut self, ui: &mut Ui, wardrobe: &mut Wardrobe) {
         ui.horizontal(|ui| {
             ui.style_mut()
                 .text_styles
@@ -32,15 +43,9 @@ impl GearPanel {
         if ui.add_enabled(!wardrobe.is_equipped(self.open), Button::new("use")).clicked() {
             wardrobe.set_equipped(self.open);
         }
-
-        // TODO add unequip logic for things that can be equipped by other chars
-        let changes = self.show_fighter_grid(ui, &mut wardrobe.sets[self.open].fighter_equip, stash);
-        self.update_changes(changes, wardrobe.is_equipped(self.open));
-
-        // TODO calc some stats and show them
     }
 
-    fn show_fighter_grid(&mut self, ui: &mut Ui, equip: &mut FighterEquip, stash: &Stash) -> Vec<EquipChange> {
+    fn show_fighter_grid(&mut self, ui: &mut Ui, equip: &mut FighterEquip, stash: &Stash, visibility: &Visibility) -> Vec<EquipChange> {
         let mut changes = vec![];
         let responses = egui::Grid::new("fighter_gear_equip_grid")
             .min_col_width(64.)
@@ -49,27 +54,31 @@ impl GearPanel {
             .show(ui, |ui| {
                 ui.label("");
                 ui.label("");
-                show_item_slot_fighter(ui, stash, ItemSlot::Helmet, equip, &mut changes);
+                show_item_slot_fighter(ui, stash, ItemSlot::Helmet, equip, &mut changes, visibility);
                 ui.label("");
                 ui.end_row();
     
-                let w1 = show_item_slot_fighter(ui, stash, ItemSlot::Weapon(0), equip, &mut changes);
-                let w2 = show_item_slot_fighter(ui, stash, ItemSlot::Weapon(1), equip, &mut changes);
-                show_item_slot_fighter(ui, stash, ItemSlot::Armor, equip, &mut changes);
-                let s = show_item_slot_fighter(ui, stash, ItemSlot::FighterShield, equip, &mut changes);
+                let w1 = show_item_slot_fighter(ui, stash, ItemSlot::Weapon(0), equip, &mut changes, visibility);
+                let w2 = show_item_slot_fighter(ui, stash, ItemSlot::Weapon(1), equip, &mut changes, visibility);
+                show_item_slot_fighter(ui, stash, ItemSlot::Armor, equip, &mut changes, visibility);
+                let s = show_item_slot_fighter(ui, stash, ItemSlot::FighterShield, equip, &mut changes, visibility);
                 ui.end_row();
     
-                let r1 = show_item_slot_fighter(ui, stash, ItemSlot::Ring(0), equip, &mut changes);
-                let r2 = show_item_slot_fighter(ui, stash, ItemSlot::Ring(1), equip, &mut changes);
-                show_item_slot_fighter(ui, stash, ItemSlot::Gloves, equip, &mut changes);
-                let r3 = show_item_slot_fighter(ui, stash, ItemSlot::Ring(2), equip, &mut changes);
+                let r1 = show_item_slot_fighter(ui, stash, ItemSlot::Ring(0), equip, &mut changes, visibility);
+                let r2 = show_item_slot_fighter(ui, stash, ItemSlot::Ring(1), equip, &mut changes, visibility);
+                show_item_slot_fighter(ui, stash, ItemSlot::Gloves, equip, &mut changes, visibility);
+                let r3 = show_item_slot_fighter(ui, stash, ItemSlot::Ring(2), equip, &mut changes, visibility);
                 ui.end_row();
                 [(w1, r1), (w2, r2),  (s, r3)]
             }).inner;
 
             connect_slots(ui, equip.weapons[0].clone(), equip.common.rings[0].clone(), &responses[0].0, &responses[0].1);
             connect_slots(ui, equip.weapons[1].clone(), equip.common.rings[1].clone(), &responses[1].0, &responses[1].1);
-            connect_slots(ui, equip.shield.clone(), equip.common.rings[2].clone(), &responses[2].0, &responses[2].1);
+            
+            // TODO if shield gets an active skill, remove this condition
+            if equip.shield.upgrade().is_some_and(|i| i.item_type.is_axe()) {
+                connect_slots(ui, equip.shield.clone(), equip.common.rings[2].clone(), &responses[2].0, &responses[2].1);
+            }
 
 
         changes
@@ -77,10 +86,6 @@ impl GearPanel {
 
     fn update_changes(&self, changes: Vec<EquipChange>, is_equipped: bool) {
         for change in changes {
-            if let Some(item) = change.added.upgrade() {
-                item.tags.add_wardrobe(self.open);
-                if is_equipped {item.tags.equipped.set(true)}
-            }
 
             if let Some(item) = change.removed.upgrade() {
                 item.tags.remove_wardrobe(self.open);
@@ -91,9 +96,13 @@ impl GearPanel {
                 item.tags.remove_wardrobe(self.open);
                 if is_equipped {item.tags.equipped.set(false)}
             }
+            
+            if let Some(item) = change.added.upgrade() {
+                item.tags.add_wardrobe(self.open);
+                if is_equipped {item.tags.equipped.set(true)}
+            }
         }
     }
-
 }
 
 // TODO don't need copies for other explorer, this is generelizable
@@ -103,19 +112,20 @@ fn show_item_slot_fighter(
     slot: ItemSlot,
     equip: &mut FighterEquip,
     changes: &mut Vec<EquipChange>,
+    visibility: &Visibility,
 ) -> Response {
     let (item, offhand) = equip.get_item(slot);
     let tint = if offhand {Color32::GRAY} else {Color32::WHITE};
 
-    let (response, dropped_item) = item_drop_zone(ui, stash, |item| slot.accepts(Explorer::Fighter, item), |ui| {
+    let (response, dropped_item) = item_drop_zone(ui, stash, |held| item.upgrade().is_none_or(|i| i.as_ref() != held) && slot.accepts(Explorer::Fighter, held), |ui| {
         ui.set_min_size(vec2(64., 64.));
 
         if let Some(item) = item.upgrade() {
-            let response = item.show_tinted(ui, tint);            
+            let response = item.show_tinted(ui, tint, visibility);            
             if response.interact(Sense::click()).secondary_clicked() {
                 equip.set_item(ItemRef::new(), slot).map(|c| changes.push(c));
             }
-                response.on_hover_ui(|ui| item.tooltip(ui));
+                response.on_hover_ui(|ui| item.tooltip(ui, visibility));
         } else if let Some(default) = slot.default_type(Explorer::Fighter) {
             ui.add(default.image().tint(Color32::DARK_GRAY));
         }

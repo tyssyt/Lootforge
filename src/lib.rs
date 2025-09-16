@@ -6,12 +6,15 @@ mod dungeon;
 mod elemental;
 mod equipment;
 mod explorer;
+mod game;
 mod item;
 mod mods;
 mod panels;
 mod stash;
+mod stats;
 mod storage;
 mod timekeeper;
+mod tutorials;
 mod util;
 mod widgets;
 

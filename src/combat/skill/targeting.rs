@@ -64,4 +64,21 @@ impl Targeting {
             Instant | OnAttack => panic!(),
         }
     }
+
+    pub fn tooltip(&self, ui: &mut Ui) {
+        match self {
+            // Attack
+            LowestHealth => ui.label("Target combatant with lowest current health"),
+            LowestResistance(element) => ui.label(format!("Target combatant with lowest resistance to {:?}", element)),
+            HighestMaxHealth => ui.label("Target combatant with highest maximum health"),
+            HighestDamage => ui.label("Target combatant with highest damage"),
+            RoundRobin(_) => ui.label("Target a different combatant every attack"),
+            First => panic!(),
+
+            // Defend
+            Instant => ui.label("Triggers Instantly"),
+            OnAttack => ui.label("Triggers when Attacked"),
+        };
+    }
+
 }
