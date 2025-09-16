@@ -1,6 +1,7 @@
 use crate::prelude::*;
+use crate::game::Game;
 use crate::storage::ser::ValidatedBytes;
-use crate::{storage::ser_v1, LootforgeApp};
+use crate::storage::ser_v1;
 
 #[apply(Enum)]
 #[derive(PartialEq)]
@@ -38,46 +39,34 @@ impl Default for StorageManager {
         return Self { store: super::native::NativeStore::new(), save0: true, load_quicksaves_after_init: false };
     }
 }
-impl Clone for StorageManager {
-    fn clone(&self) -> Self {
-        Self {
-            #[cfg(target_arch = "wasm32")]
-            store: self.store.clone(),
-            #[cfg(not(target_arch = "wasm32"))]
-            store: super::native::NativeStore::new(),
-            save0: self.save0,
-            load_quicksaves_after_init: self.load_quicksaves_after_init,
-        }
-    }
-}
 
 impl StorageManager {
     pub fn saving(&mut self) -> bool {
         self.store.saving().is_some()
     }
 
-    pub fn maybe_save(app: &mut LootforgeApp) {
-        if app.storage_manager.saving() || !app.timekeeper.needs_save() {
+    pub fn maybe_save(&mut self, game: &mut Game) {
+        if self.saving() || !game.model.timekeeper.needs_save() {
             return;
         }
-        Self::def_save(app);
+        self.def_save(game);
     }
 
-    pub fn def_save(app: &mut LootforgeApp) {
-        let epoch_millis = app.timekeeper.save_now();
+    pub fn def_save(&mut self, game: &mut Game) {
+        let epoch_millis = game.model.timekeeper.save_now();
 
-        if app.storage_manager.save0 {
-            StorageManager::save_app("auto0.save".to_owned(), app, epoch_millis);
-            app.storage_manager.save0 = false;
+        if self.save0 {
+            self.save_game("auto0.save".to_owned(), game, epoch_millis);
+            self.save0 = false;
         } else {
-            StorageManager::save_app("auto1.save".to_owned(), app, epoch_millis);
-            app.storage_manager.save0 = true;
+            self.save_game("auto1.save".to_owned(), game, epoch_millis);
+            self.save0 = true;
         }
     }
 
-    fn save_app(file_name: String, app: &mut LootforgeApp, epoch_millis: u64) {
-        let bytes = ser_v1::ser(app, epoch_millis);
-        app.storage_manager.save_bytes(file_name, bytes);
+    fn save_game(&mut self, file_name: String, game: &Game, epoch_millis: u64) {
+        let bytes = ser_v1::ser(game, epoch_millis);
+        self.save_bytes(file_name, bytes);
     }
     
     fn save_bytes(&mut self, file_name: String, bytes: Vec<u8>) {
@@ -87,18 +76,18 @@ impl StorageManager {
         self.store.start_save(file_name, bytes);
     }
 
-    pub fn loading(app: &mut LootforgeApp) -> LoadingState<(),()> {
-        if app.storage_manager.store.initializing() {
+    pub fn loading(&mut self, game: &mut Game) -> LoadingState<(),()> {
+        if self.store.initializing() {
             return LoadingState::Loading(());
         }
 
-        let loading = app.storage_manager.store.loading();
+        let loading = self.store.loading();
 
-        if loading == LoadingState::None && app.storage_manager.load_quicksaves_after_init {
-            app.storage_manager.load_quicksaves_after_init = false;
+        if loading == LoadingState::None && self.load_quicksaves_after_init {
+            self.load_quicksaves_after_init = false;
 
-            if !app.storage_manager.start_loading_quicksaves() {
-                app.stash.give_starting_items();
+            if !self.start_loading_quicksaves() {
+                game.start_fresh();
                 return LoadingState::Done(());
             }
             return LoadingState::Loading(());
@@ -108,13 +97,13 @@ impl StorageManager {
             LoadingState::None => LoadingState::None,
             LoadingState::Loading(_) => LoadingState::Loading(()),
             LoadingState::Done(bytes) => {
-                if let Some(loaded_app) = app.storage_manager.load_saves(bytes) {
-                    app.storage_manager.manage_saves();
-                    *app = loaded_app;
+                if let Some(loaded_game) = self.load_saves(bytes) {
+                    self.manage_saves();
+                    *game = loaded_game;
                     info!("load successful");
                 } else {
                     warn!("Failed to load last save, starting new game");
-                    app.stash.give_starting_items();
+                    game.start_fresh();
                 }
                 LoadingState::Done(())
             },
@@ -137,13 +126,13 @@ impl StorageManager {
         true
     }
 
-    fn load_saves(&self, bytes: Vec<Vec<u8>>) -> Option<LootforgeApp> {
+    fn load_saves(&self, bytes: Vec<Vec<u8>>) -> Option<Game> {
         // TODO decompress
         bytes.into_iter()
             .filter_map(|bytes| ValidatedBytes::validate(bytes))
             .max_by_key(|v| (v.version, v.ts))
             .and_then(|v| match v.version {
-                1 => ser_v1::deser(self.clone(), &v.bytes),
+                1 => ser_v1::deser(&v.bytes),
                 _ => panic!(),
             })
     }

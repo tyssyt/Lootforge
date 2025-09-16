@@ -4,6 +4,7 @@ use enumset::EnumSet;
 
 use crate::item::tags::Rating;
 use crate::prelude::*;
+use crate::stats::Stats;
 use super::common::*;
 
 use crate::item::{item::Item, item::ItemRef};
@@ -26,7 +27,7 @@ impl RerollTarget {
             && self.selected_mod(base).is_some_and(|m| mat.has_mod(m))
     }
 
-    pub fn show(&mut self, base_ref: &mut ItemRef, ui: &mut Ui, stash: &mut Stash) -> bool {
+    pub fn show(&mut self, base_ref: &mut ItemRef, ui: &mut Ui, stash: &mut Stash, stats: &mut Stats) -> bool {
         // more styling and stuff
         ui.label("Reroll a targeted modifier. This requires an item of the same rank with the targeted mod as material");
         ui.label("Once you target reroll a modifier, it is marked as rerolled, and no other mods can be targeted for this forge");
@@ -66,7 +67,7 @@ impl RerollTarget {
 
             let enabled = self.material.upgrade().is_some();
             if show_forge_button(enabled, ui).clicked() {
-                self.forge(base, stash);
+                self.forge(base, stash, stats);
                 changed = true;
             }
         } else {
@@ -77,7 +78,7 @@ impl RerollTarget {
         changed
     }
 
-    fn forge(&mut self, base: Rc<Item>, stash: &mut Stash) {
+    fn forge(&mut self, base: Rc<Item>, stash: &mut Stash, stats: &mut Stats) {
         let mut rng = rand::rng();
         let idx = self.selected_mod.unwrap();
         let old_mod_id = base[idx].mod_id;
@@ -94,6 +95,7 @@ impl RerollTarget {
             base.mods[idx as usize] = new_mod;
             base.rerolled_mod_idx = idx;
         });
+        stats.forged_reroll_target += 1;
     }
 
     pub fn filter(&self, base: &Item) -> ItemFilter {

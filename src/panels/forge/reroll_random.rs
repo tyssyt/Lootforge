@@ -4,6 +4,7 @@ use enumset::EnumSet;
 
 use crate::item::tags::Rating;
 use crate::prelude::*;
+use crate::stats::Stats;
 use super::common::*;
 
 use crate::item::{item::Item, item::ItemRef};
@@ -29,7 +30,7 @@ impl RerollRandom {
             && mat.has_all_mods(self.selected_mod_counts(&base))
     }
 
-    pub fn show(&mut self, base_ref: &mut ItemRef, ui: &mut Ui, stash: &mut Stash) -> bool {
+    pub fn show(&mut self, base_ref: &mut ItemRef, ui: &mut Ui, stash: &mut Stash, stats: &mut Stats) -> bool {
         // more styling and stuff
         ui.label("Reroll a random modifier. This requires an item of the same rank as material");
         ui.label("If a modifier is shared between the items, it is protected from rerolling");
@@ -59,7 +60,7 @@ impl RerollRandom {
 
             let enabled = self.material.upgrade().is_some() && self.unprotected_mods(&base).len() > 0;
             if show_forge_button(enabled, ui).clicked() {
-                self.forge(base, stash);
+                self.forge(base, stash, stats);
                 changed = true;
             }
         } else {
@@ -70,7 +71,7 @@ impl RerollRandom {
         changed
     }
 
-    fn forge(&mut self, base: Rc<Item>, stash: &mut Stash) {
+    fn forge(&mut self, base: Rc<Item>, stash: &mut Stash, stats: &mut Stats) {
         let mut rng = rand::rng();
         let unprotected_mods = self.unprotected_mods(&base);
         let old_mod_id = unprotected_mods.pick_weighted(&mut rng, |(_,c)| *c).0;
@@ -92,6 +93,7 @@ impl RerollRandom {
                 base.rerolled_mod_idx = u8::MAX;
             }
         });
+        stats.forged_reroll_random += 1;
     }
 
     fn unprotected_mods(&self, base: &Item) -> Vec<(u16, u8)> {  

@@ -61,7 +61,7 @@ impl Timekeeper {
     }
 
     // TODO clean this up a bit, gotten quite messy
-    pub fn update(&mut self, ctx: &egui::Context) -> FrameInfo {
+    pub fn update(&mut self, ctx: &Context) -> FrameInfo {
         let (time, predicted_dt) = ctx.input(|input| (input.time, input.predicted_dt));
         match self.mode {
             Mode::Regular { last_frame_egui, next_frame_egui, delay } => {

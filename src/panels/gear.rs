@@ -1,4 +1,4 @@
-use crate::{equipment::{equipment::{Equip, EquipChange, FighterEquip}, wardrobe::{ItemSlot, Wardrobe}}, explorer::Explorer, item::item::ItemRef, prelude::*, stash::stash::Stash, widgets::item_drop_zone::item_drop_zone};
+use crate::{equipment::{equipment::{Equip, EquipChange, FighterEquip}, wardrobe::{ItemSlot, Wardrobe}}, explorer::Explorer, item::item::ItemRef, prelude::*, stash::stash::Stash, tutorials::visibility::Visibility, widgets::item_drop_zone::item_drop_zone};
 
 #[apply(Default)]
 pub struct GearPanel {
@@ -6,7 +6,18 @@ pub struct GearPanel {
 }
 
 impl GearPanel {
-    pub fn show(&mut self, ui: &mut Ui, wardrobe: &mut Wardrobe, stash: &Stash) {
+    pub fn show(&mut self, ui: &mut Ui, wardrobe: &mut Wardrobe, stash: &Stash, visibility: &Visibility) {
+        if visibility.wardrobes_selector {
+            self.show_header(ui, wardrobe);
+        }
+
+        // TODO add unequip logic for things that can be equipped by other chars
+        let changes = self.show_fighter_grid(ui, &mut wardrobe.sets[self.open].fighter_equip, stash);
+        self.update_changes(changes, wardrobe.is_equipped(self.open));
+        // TODO calc some stats and show them
+    }
+
+    fn show_header(&mut self, ui: &mut Ui, wardrobe: &mut Wardrobe) {
         ui.horizontal(|ui| {
             ui.style_mut()
                 .text_styles
@@ -32,12 +43,6 @@ impl GearPanel {
         if ui.add_enabled(!wardrobe.is_equipped(self.open), Button::new("use")).clicked() {
             wardrobe.set_equipped(self.open);
         }
-
-        // TODO add unequip logic for things that can be equipped by other chars
-        let changes = self.show_fighter_grid(ui, &mut wardrobe.sets[self.open].fighter_equip, stash);
-        self.update_changes(changes, wardrobe.is_equipped(self.open));
-
-        // TODO calc some stats and show them
     }
 
     fn show_fighter_grid(&mut self, ui: &mut Ui, equip: &mut FighterEquip, stash: &Stash) -> Vec<EquipChange> {

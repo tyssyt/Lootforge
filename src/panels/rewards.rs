@@ -1,10 +1,7 @@
 use std::f32::consts::PI;
 
 use crate::{
-    dungeon::reward::RewardChest,
-    item::{item::Item, item_type::ItemType},
-    prelude::*,
-    stash::stash::Stash, widgets::text_in_rect::text_in_rect,
+    dungeon::reward::RewardChest, item::{item::Item, item_type::ItemType}, prelude::*, stash::stash::Stash, stats::Stats, widgets::text_in_rect::text_in_rect
 };
 use egui::{emath::inverse_lerp, epaint::RectShape};
 use rand::distr::Uniform;
@@ -23,7 +20,7 @@ impl RewardsWindow {
     pub fn open(&mut self) {
         self.open = true;
     }
-    pub fn show(&mut self, ctx: &Context, dungeon: &mut DungeonData, stash: &mut Stash) {
+    pub fn show(&mut self, ctx: &Context, dungeon: &mut DungeonData, stash: &mut Stash, stats: &mut Stats) {
         // TODO test what happens when there are so many chests that it overflows the screen -> no longer visible
         // well I think I want a max height and a scroll anyways...
         Window::new("Rewards")
@@ -59,16 +56,21 @@ impl RewardsWindow {
                 .collect();
 
             if opening.show(ctx, chests) {
-                dungeon.rewards.get_mut(&opening.chest_idx.0)
+                let items: Vec<_> = dungeon.rewards.get_mut(&opening.chest_idx.0)
                     .into_iter()
                     .flat_map(|r| extract_if(r, &opening.chest_idx.1))
                     .flat_map(|c| c.items.into_iter())
-                    .for_each(|item| stash.add(item));
+                    .collect();
+
+                dungeon.rewards.retain(|_, v| !v.is_empty());
+
+                stats.items_found += items.len() as u32;
+                items.into_iter().for_each(|item| stash.add(item));
                 self.opening = None;
             }
         }
 
-        if dungeon.rewards.is_empty() {
+        if dungeon.rewards.values().map(|r| r.len()).sum::<usize>() == 0 {
             self.open = false;
         }
     }

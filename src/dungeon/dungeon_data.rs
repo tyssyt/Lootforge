@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::prelude::*;
+use crate::{prelude::*, stats::Stats};
 
 use super::{dungeon::Dungeon, reward::RewardChest};
 use crate::{combat::skill::skill::SkillStats, equipment::wardrobe::EquipmentSet};
@@ -14,14 +14,14 @@ pub struct DungeonData {
 }
 impl DungeonData {
     pub fn restart(&mut self, equipment: &EquipmentSet) {
-        let mut seed = [0; 32];
-        rand::rng().fill_bytes(&mut seed);
-        self.cur = Dungeon::new(equipment, seed);
+        self.cur = Dungeon::new(equipment, rand::rng().random());
     }
 
-    pub fn tick(&mut self, equipment: &EquipmentSet) -> Option<DungeonTick> {
+    pub fn tick(&mut self, equipment: &EquipmentSet, stats: &mut Stats) -> Option<DungeonTick> {
         let (tick, reward) = self.cur.tick();
         if let Some(reward) = reward {
+            stats.runs_finished += 1;
+            stats.dungeon_deepest_cleared_floor = reward.depth.at_least(stats.dungeon_deepest_cleared_floor);
             if reward.items.len() > 0 {
                 self.rewards.entry(reward.depth).or_default().push(reward);
             }

@@ -46,11 +46,11 @@ impl Stash {
         self.items.remove(self.items.iter().position(|i| *i == item).unwrap());
         let count = Rc::strong_count(&item);
         if count != 1 {
-            panic!("Attempting to delete item {}, but count is {}", item.id, count);
+            panic!("Attempting to delete item {}, but ref count is {}", item.id, count);
         }
     }
 
-    pub fn modify(&mut self, item: Rc<Item>, f: impl FnOnce(&mut Item)) {
+    pub fn modify(&mut self, item: Rc<Item>, modify: impl FnOnce(&mut Item)) {
         self.invalidate_cached_filter();
 
         let id = item.id;
@@ -66,7 +66,7 @@ impl Stash {
             // Rc::get_mut_unchecked
             let ptr = Rc::as_ptr(item) as *mut Item;
             let mut_item = &mut *ptr;
-            f(mut_item);
+            modify(mut_item);
             mut_item.recompute_attunements();
         }
     }

@@ -7,6 +7,7 @@ use crate::prelude::*;
 use crate::stash::filters::ItemFilter;
 use crate::stash::stash::Stash;
 use crate::stash::order::Order;
+use crate::tutorials::visibility::Visibility;
 use crate::widgets::selectable_image::SelectableImage;
 
 #[apply(Default)]
@@ -18,13 +19,15 @@ pub struct LootPanel {
     shown_mods: Vec<&'static ModType>,
 }
 impl LootPanel {
-    pub fn show(&mut self, ui: &mut Ui, stash: &mut Stash, filter_override: Option<&ItemFilter>) {
+    pub fn show(&mut self, ui: &mut Ui, stash: &mut Stash, filter_override: Option<&ItemFilter>, visibility: &Visibility) {
         ui.heading("Loot");
-        self.show_filters(stash.max_rank(), ui);
+        if visibility.loot_filter {
+            self.show_filters(stash.max_rank(), ui);
+            ui.separator();
+            self.show_order(ui);
+        }
         ui.separator();
-        self.show_order(ui);
-        ui.separator();
-        self.show_items(ui, stash, filter_override);
+        self.show_items(ui, stash, filter_override, visibility);
     }
 
     fn show_filters(&mut self, max_rank: u8, ui: &mut Ui) {
@@ -134,7 +137,7 @@ impl LootPanel {
         });
     }
 
-    fn show_items(&mut self, ui: &mut Ui, stash: &mut Stash, filter_override: Option<&ItemFilter>) {
+    fn show_items(&mut self, ui: &mut Ui, stash: &mut Stash, filter_override: Option<&ItemFilter>, visibility: &Visibility) {
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for item in stash.filtered_items(filter_override.unwrap_or(&self.filter), self.order).iter() {
@@ -146,17 +149,19 @@ impl LootPanel {
                             item.show(ui);
                         }).response;
 
-                        response.context_menu(|ui| {
-                            ui.label("Mark item as");
-                            ui.separator();
+                        if visibility.loot_filter {
+                            response.context_menu(|ui| {
+                                ui.label("Mark item as");
+                                ui.separator();
 
-                            for rating in Rating::iter() {
-                                if rating_button(ui, rating, false) {
-                                    item.tags.set_rating(rating, stash);
-                                    ui.close_menu();
+                                for rating in Rating::iter() {
+                                    if rating_button(ui, rating, false) {
+                                        item.tags.set_rating(rating, stash);
+                                        ui.close_menu();
+                                    }
                                 }
-                            }
-                        });
+                            });
+                        }
 
                         response.on_hover_ui(|ui| item.tooltip(ui));
                     });

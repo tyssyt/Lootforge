@@ -6,6 +6,7 @@ use crate::item::tags::Rating;
 use crate::mods::attune::AttuneGroup;
 use crate::mods::RolledMod;
 use crate::prelude::*;
+use crate::stats::Stats;
 use super::common::*;
 
 use crate::item::{item::Item, item::ItemRef};
@@ -30,7 +31,7 @@ impl Attune {
         mat != base && self.selected_attunement(base).is_some_and(|(group, idx)| mat.attunements.iter().any(|(k, i)| group.kind == *k && idx != *i))
     }
 
-    pub fn show(&mut self, base_ref: &mut ItemRef, ui: &mut Ui, stash: &mut Stash) -> bool {
+    pub fn show(&mut self, base_ref: &mut ItemRef, ui: &mut Ui, stash: &mut Stash, stats: &mut Stats) -> bool {
         // more styling and stuff
         ui.label("Change the attunement of a modifier. It will gain the attunement of the material");
         ui.label("The material may not have conflicting attunements");
@@ -66,7 +67,7 @@ impl Attune {
 
             let enabled = self.material.upgrade().is_some();
             if show_forge_button(enabled, ui).clicked() {
-                self.forge(base, stash);
+                self.forge(base, stash, stats);
                 changed = true;
             }
         } else {
@@ -77,7 +78,7 @@ impl Attune {
         changed
     }
 
-    fn forge(&mut self, base: Rc<Item>, stash: &mut Stash) {
+    fn forge(&mut self, base: Rc<Item>, stash: &mut Stash, stats: &mut Stats) {
         let idx = self.selected_mod.unwrap() as usize;
         let old_mod = self.selected_mod(&base).unwrap();
         let old_attunement_group = old_mod.mod_type().attunement().unwrap().0;
@@ -90,6 +91,7 @@ impl Attune {
 
         stash.remove(self.material.upgrade().unwrap());
         stash.modify(base, |base| base.mods[idx] = new_mod );
+        stats.forged_attune += 1;
     }
 
     pub fn filter(&self, base: &Item) -> Option<ItemFilter> {

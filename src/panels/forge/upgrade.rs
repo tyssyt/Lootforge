@@ -5,6 +5,7 @@ use enumset::EnumSet;
 use crate::item::tags::Rating;
 use crate::mods::roll_tables::ALL_MODS;
 use crate::prelude::*;
+use crate::stats::Stats;
 use super::common::*;
 
 use crate::item::{item::Item, item::ItemRef};
@@ -14,7 +15,7 @@ use crate::stash::stash::Stash;
 #[apply(Default)]
 pub struct Upgrade {
     selected_mods: Vec<u8>,
-    materials: [ItemRef; 9],
+    pub materials: [ItemRef; 9],
 }
 
 impl Upgrade {    
@@ -36,7 +37,7 @@ impl Upgrade {
             .all(|m| m.as_ref() != mat)
     }
 
-    pub fn show(&mut self, base_ref: &mut ItemRef, ui: &mut Ui, stash: &mut Stash) -> bool {
+    pub fn show(&mut self, base_ref: &mut ItemRef, ui: &mut Ui, stash: &mut Stash, stats: &mut Stats) -> bool {
         // more styling and stuff
         ui.label("Upgrade 10 Items of the same rank to an item a rank higher");
         ui.label("If a modifier is present on all 10 items, it will be transferred to the upgraded item");
@@ -67,7 +68,7 @@ impl Upgrade {
 
             let enabled = self.materials.iter().all(|mat| mat.upgrade().is_some());
             if show_forge_button(enabled, ui).clicked() {
-                self.forge(base, stash);
+                self.forge(base, stash, stats);
                 changed = true;
             }
         } else {
@@ -87,7 +88,7 @@ impl Upgrade {
         }
     }
 
-    fn forge(&mut self, base: Rc<Item>, stash: &mut Stash) {
+    fn forge(&mut self, base: Rc<Item>, stash: &mut Stash, stats: &mut Stats) {
         let mut rng = rand::rng();
         let protected_mods = self.protected_mods(&base).into_iter()
             .flat_map(|(m, c)| iter::repeat_n(m, c as usize))
@@ -98,6 +99,7 @@ impl Upgrade {
         self.materials.iter().for_each(|mat| stash.remove(mat.upgrade().unwrap()));
         stash.remove(base);
         stash.add(new_item);
+        stats.forged_upgrade += 1;
     }
 
     fn protected_mods(&self, base: &Item) -> Vec<(u16, u8)>  {

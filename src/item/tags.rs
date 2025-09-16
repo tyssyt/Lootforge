@@ -50,12 +50,12 @@ impl ItemTags {
 #[derive(Default, EnumSetType)]
 #[enumset(no_super_impls)]
 pub enum Rating {
-    Favorite,
-    Like,
+    Favorite = 1,
+    Like = 2,
     #[default]
-    Neutral,
-    Dislike,
-    Trash,
+    Neutral = 3,
+    Dislike = 4,
+    Trash = 5,
 }
 impl Rating {    
     pub const SIZE: Vec2 = vec2(16., 16.);
