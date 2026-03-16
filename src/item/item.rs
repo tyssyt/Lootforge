@@ -118,9 +118,9 @@ impl Item {
 
         text_in_rect(ui, RichText::new(self.rank().to_string()).color(Color32::WHITE), response.rect, Align2::RIGHT_BOTTOM);
         if self.tags.equipped.get() {
-            text_in_rect(ui, tag_in_dungeon(), response.rect, Align2::LEFT_TOP);
+            text_in_rect(ui, tag_equipped(), response.rect, Align2::LEFT_TOP);
         } else if self.tags.any_wardrobe() {
-            text_in_rect(ui, tag_in_wardrobe(), response.rect, Align2::LEFT_TOP);
+            text_in_rect(ui, tag_any_wardrobe(), response.rect, Align2::LEFT_TOP);
         }
         if let Some(image) = self.tags.rating().image() {
             let rect = Align2::RIGHT_TOP.align_size_within_rect(Rating::SIZE, response.rect);
@@ -149,13 +149,13 @@ impl Item {
             let mut any_info = false;
             if self.tags.equipped.get() {
                 ui.horizontal(|ui| {
-                    ui.label(tag_in_dungeon());
+                    ui.label(tag_equipped());
                     ui.label("equipped in active wardrobe")
                 });
                 any_info = true;
             } else if self.tags.any_wardrobe() {           
                 ui.horizontal(|ui| { 
-                    ui.label(tag_in_wardrobe());
+                    ui.label(tag_any_wardrobe());
                     let wardrobes = self.tags.wardrobes();
                     if wardrobes.len() == 1 {
                         ui.label(format!("equipped in wardrobe {}", wardrobes[0] + 1))
@@ -214,9 +214,9 @@ impl PartialEq for Item {
 }
 impl Eq for Item {}
 
-fn tag_in_dungeon() -> RichText {
-    RichText::new("D").color(Color32::RED)
+fn tag_equipped() -> RichText {
+    RichText::new("E").color(Color32::RED)
 }
-fn tag_in_wardrobe() -> RichText {
+fn tag_any_wardrobe() -> RichText {
     RichText::new("W").color(Color32::YELLOW)
 }

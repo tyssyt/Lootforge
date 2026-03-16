@@ -8,6 +8,8 @@ pub trait LayoutJobExtension {
     fn add_elemental(&mut self, texts: Elemental<impl ToString>, sep: &str);
     fn prepend(&mut self, text: &str, color: Option<Color32>);
     fn prepend_format(&mut self, text: &str, format: TextFormat);
+    // TODO shouldn't I instead do that on the ui?
+    // like ui.visuals_mut().override_text_color -> try, and remove this
     fn replace_placeholder_color(&mut self, color: Color32);
 }
 
@@ -19,7 +21,7 @@ impl LayoutJobExtension for LayoutJob {
     fn add_element(&mut self, text: &str, element: Element) {
         self.add(text, Some(element.color()));
     }
-    
+
     fn add_elemental(&mut self, texts: Elemental<impl ToString>, sep: &str) {
         let range_start = self.text.len();
         self.text += sep;

@@ -179,6 +179,11 @@ impl AttunedBuff {
         ui.horizontal_wrapped(|ui| {
             ui.add(Self::ICON.image());
 
+            // tooltip!("Add %elemental Resistance", res, "/");
+            // turns into ("Add {}/{}/{}/{} Resistance", res.bleed, res.fracture, res.madness, res.void)
+            // problem is, I don't know how long the {} stuff will be, so working with index ranges is bad
+            // maybe section is either &'static str or a value?
+
             let res: Elemental<f32> = buffs.iter().map(|b| Elemental::default().with(b.value, b.element)).sum();
             let mut job = LayoutJob::default();
             job.add("Add ", None);

@@ -118,10 +118,11 @@ impl LootPanel {
                 for item_mod in self.shown_mods.iter() {
                     ui.horizontal(|ui| {
                         let mut job = (item_mod.tooltip)(item_mod, *item_mod.roll_range.end());
-                        job.replace_placeholder_color(ui.visuals().text_color());
+                        // job.replace_placeholder_color(ui.visuals().text_color());
                         job.prepend(&format!("{}          ", item_mod.prefix_name), None);
+                        // instead, prepend with button text color and set button text color to text color
 
-                        let mut checked = self.filter.has_mod(item_mod.id, 1);
+                        let mut checked = self.filter.has_mod(item_mod.id, 1);                        
                         let response = ui.checkbox(&mut checked, job);
 
                         if response.clicked() {

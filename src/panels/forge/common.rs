@@ -66,7 +66,7 @@ fn show_mod_table(ui: &mut Ui, item: &Item, is_selecetd: impl Fn(u8) -> bool, en
         .max_scroll_height(250.)
         //.vscroll(false)
         .striped(true)
-        .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
+        .cell_layout(Layout::left_to_right(Align::Center))
         .column(Column::auto())
         .column(Column::remainder().at_least(100.).clip(true))
         .body(|body| {
